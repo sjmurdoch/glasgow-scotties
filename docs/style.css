@@ -111,6 +111,28 @@ main {
 .results.stale .summary,
 .results.stale .itinerary { opacity: 0.5; }
 
+.access-notice {
+  margin: 0 0 0.75rem;
+  padding: 0.45rem 0.6rem;
+  border-radius: 7px;
+  background: #eaf1fb;
+  border: 1px solid #b7cdeb;
+  color: #23405f;
+  font-size: 0.84rem;
+}
+
+.tag {
+  display: inline-block;
+  margin-left: 0.35rem;
+  padding: 0 0.35rem;
+  border-radius: 4px;
+  background: #eaf1fb;
+  color: #23405f;
+  font-size: 0.74rem;
+  white-space: nowrap;
+}
+.tag-restricted { background: #fbeae9; color: #7a2b22; }
+
 .field { margin-bottom: 1rem; border: 0; padding: 0; }
 .field > label, .field legend, .field summary {
   display: block;
@@ -333,4 +355,6 @@ footer .build code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace
   .status.error { color: #ff9c8a; }
   .leaflet-popup-content-wrapper, .leaflet-popup-tip { background: var(--paper); color: var(--ink); }
   .stale-notice { background: #3a3018; border-color: #6b5a2c; color: #f0dca6; }
+  .access-notice, .tag { background: #1e2c3d; border-color: #35506f; color: #bcd4f0; }
+  .tag-restricted { background: #3a2220; color: #f0b8b0; }
 }

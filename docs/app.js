@@ -91,6 +91,10 @@ async function loadTrail() {
   if (!response.ok) throw new Error(`Could not load trail data (${response.status})`);
   state.trail = await response.json();
 
+  // Sculptures do get moved, so say how old this copy of the data is.
+  const generated = state.trail.generated?.slice(0, 10);
+  if (generated) $('data-date').textContent = `checked ${generated}`;
+
   state.trail.byId = new Map(state.trail.scotties.map((s) => [s.id, s]));
   for (const stop of state.trail.stops) {
     stop.latlng = [stop.lat, stop.lon];
@@ -166,7 +170,10 @@ async function routeGeometry(points) {
     if (!response.ok) return null;
     const payload = await response.json();
     if (payload.code !== 'Ok' || !payload.routes?.length) return null;
-    return payload.routes[0].geometry.coordinates.map(([lon, lat]) => [lat, lon]);
+    return {
+      line: payload.routes[0].geometry.coordinates.map(([lon, lat]) => [lat, lon]),
+      distance: payload.routes[0].distance,
+    };
   } catch {
     return null;
   }
@@ -336,17 +343,54 @@ async function drawRoute() {
   const points = [state.start, ...state.result.stops.map((i) => state.trail.stops[i])];
   if (isRoundTrip()) points.push(state.start);
 
-  const line = await routeGeometry(points);
-  const latlngs = line || points.map((p) => [p.lat, p.lon]);
+  const routed = await routeGeometry(points);
+  const latlngs = routed ? routed.line : points.map((p) => [p.lat, p.lon]);
 
   L.polyline(latlngs, {
     color: '#2b6c4f',
     weight: 5,
     opacity: 0.75,
-    dashArray: line ? null : '7 7',
+    dashArray: routed ? null : '7 7',
   }).addTo(routeLayer);
 
   map.fitBounds(L.latLngBounds(latlngs).pad(0.12));
+
+  // The plan is costed from the precomputed matrix, but the line just drawn is
+  // OSRM's actual through-route and runs a few percent longer, because each
+  // matrix entry snaps its two ends independently while a real walk has to
+  // join up. Show the measured figure rather than let the map and the number
+  // disagree.
+  if (routed && state.result) {
+    reportMeasuredDistance(routed.distance);
+  }
+}
+
+function reportMeasuredDistance(metres) {
+  const planned = state.result.distance;
+  state.result.measured = metres;
+  $('stat-distance').textContent = formatDistance(metres);
+
+  const minutes = (metres / 1000 / readPace()) * 60 + readDwell() * state.result.stops.length;
+  $('stat-time').textContent = formatDuration(minutes);
+
+  const { budget, stopCost } = planBudget();
+  const overspend = metres + stopCost * state.result.stops.length - budget;
+  if (overspend > 0) {
+    const over =
+      limitMode() === 'time'
+        ? formatDuration(overspend / ((readPace() * 1000) / 60))
+        : formatDistance(overspend);
+    setStatus(
+      `Found ${countScotties(state.result.scotties)}. Measured against the streets the ` +
+        `walk comes to ${formatDistance(metres)} — about ${over} over your limit.`,
+      true,
+    );
+  } else if (Math.abs(metres - planned) > planned * 0.02) {
+    setStatus(
+      `Found ${countScotties(state.result.scotties)} in ${formatDistance(metres)} ` +
+        `(planned as ${formatDistance(planned)}; the walked route measures slightly longer).`,
+    );
+  }
 }
 
 /**
@@ -374,6 +418,7 @@ function renderItinerary(estimated) {
   list.innerHTML = '';
   clearStale();
   $('no-route-yet').hidden = true;
+  $('access-notice').hidden = true;
 
   if (!state.result || state.result.stops.length === 0) {
     // Having found every Scottie is a finished trail, not a failed search.
@@ -430,6 +475,13 @@ function renderItinerary(estimated) {
     const remaining = stop.scotties.filter((id) => !state.collected.has(id));
     const leg = state.legs ? state.legs[order] : null;
 
+    const access =
+      stop.access === 'restricted'
+        ? ' <span class="tag tag-restricted">private site — may not be open to visitors</span>'
+        : stop.access === 'indoor'
+          ? ' <span class="tag">indoors — check opening hours</span>'
+          : '';
+
     let displayName = stop.name;
     if (nameTotals.get(stop.name) > 1) {
       const seen = (nameSeen.get(stop.name) || 0) + 1;
@@ -451,7 +503,7 @@ function renderItinerary(estimated) {
         <div class="step-name">${displayName}</div>
         <div class="step-meta">${remaining.length} Scottie${remaining.length === 1 ? '' : 's'}${
           leg !== null ? ` &middot; ${formatDistance(leg)} from previous` : ''
-        }</div>
+        }${access}</div>
         <ul class="step-scotties">${names}</ul>
       </div>`;
     list.appendChild(item);
@@ -480,6 +532,22 @@ function renderItinerary(estimated) {
         }</div>
       </div>`;
     list.appendChild(item);
+  }
+
+  // Most of the trail is indoors, so say so before someone sets off at 9pm.
+  const indoor = stops.filter((i) => state.trail.stops[i].access !== 'outdoor');
+  const notice = $('access-notice');
+  if (indoor.length) {
+    const scottiesInside = indoor.reduce(
+      (total, i) => total + state.trail.stops[i].scotties.filter((id) => !state.collected.has(id)).length,
+      0,
+    );
+    notice.textContent =
+      `${indoor.length} of these ${stops.length} stops are indoors, holding ` +
+      `${countScotties(scottiesInside)}. Check opening hours before you set off.`;
+    notice.hidden = false;
+  } else {
+    notice.hidden = true;
   }
 
   $('result-actions').hidden = false;

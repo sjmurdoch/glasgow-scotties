@@ -47,6 +47,42 @@ def haversine(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
     return 2 * radius * math.asin(math.sqrt(h))
 
 
+# Three quarters of the sculptures stand inside somewhere that closes: the
+# city libraries alone hold 46 of them. A route that is perfect on distance is
+# useless at 9pm on a Sunday, so stops are tagged by the kind of place they
+# are and the planner passes the warning on. Matched on the location name the
+# trail itself publishes; anything unrecognised is treated as open street,
+# which errs towards not nagging.
+INDOOR_PATTERNS = (
+    "library",
+    "museum",
+    "gallery",
+    "galleries",
+    "shopping centre",
+    "science centre",
+    "distillery",
+    "piping centre",
+    "house for an art lover",
+    "social hub",
+    "hall",
+    "bus station",
+    "glasgow central",
+)
+
+# Places that are not simply "indoors" but may not admit the public at all.
+RESTRICTED_PATTERNS = ("barclays", "rbs ")
+
+
+def classify_access(name: str) -> str:
+    """How reachable a stop is: open street, indoors, or possibly private."""
+    lowered = name.lower()
+    if any(pattern in lowered for pattern in RESTRICTED_PATTERNS):
+        return "restricted"
+    if any(pattern in lowered for pattern in INDOOR_PATTERNS):
+        return "indoor"
+    return "outdoor"
+
+
 def group_into_stops(scotties: list[dict]) -> list[dict]:
     """Collapse sculptures sharing an exact coordinate into a single stop.
 
@@ -76,6 +112,7 @@ def group_into_stops(scotties: list[dict]) -> list[dict]:
 
     for stop in stops:
         stop["count"] = len(stop["scotties"])
+        stop["access"] = classify_access(stop["name"])
     return stops
 
 
@@ -183,6 +220,12 @@ def main(argv: list[str] | None = None) -> int:
         f"{len(scotties)} sculptures at {len(stops)} stops "
         f"({grouped} stops hold more than one)"
     )
+    for access in ("outdoor", "indoor", "restricted"):
+        matching = [stop for stop in stops if stop["access"] == access]
+        print(
+            f"  {len(matching):2d} stops, {sum(s['count'] for s in matching):2d} "
+            f"sculptures: {access}"
+        )
     print(f"Building {len(stops)}x{len(stops)} walking matrix via {cfg.osrm_base_url}")
 
     session = requests.Session()

@@ -45,7 +45,15 @@ Most people know how long they have, not how many kilometres they want. Setting 
 
 Charging that per stop rather than correcting for it afterwards is what makes the answer right. How much lingering time a route needs depends on how many stops it chooses, which is exactly what the optimiser is deciding — so the two have to be traded off together. Raise the time at each stop from 3 to 15 minutes and a two-hour walk drops from seven stops to four, instead of quietly overrunning.
 
-At 50 stops this settles on the optimum, or very close to it, in well under a second.
+At 50 stops this settles in well under a second. That it actually reaches the optimum is tested rather than assumed: for budgets small enough that exhaustive search is feasible, `tests/test_optimality.py` computes the true optimum with a Held-Karp bitmask search and compares. Across budgets from 1 to 3.5 km, with and without a per-stop cost, the heuristic matches the exact answer on both the number of Scotties and the distance walked.
+
+### What the distance figure means
+
+The plan is costed from the precomputed matrix, but the line drawn on the map is OSRM's actual through-route, and it runs a few percent longer — each matrix entry snaps its two endpoints independently, while a real walk has to join up. Left alone that gap makes a "7 km" walk quietly 7.3 km on the ground. Once the real geometry arrives the planner reports the measured distance instead, recalculates the time from it, and says plainly if the walk turns out to exceed the limit you set.
+
+### Most of the trail is indoors
+
+Only 22 of the 91 sculptures stand on open street. The rest are inside: 46 across eleven city libraries, more in museums, galleries and shopping centres, and two on private corporate campuses. A route that is perfect on distance is useless at nine o'clock on a Sunday, so `build_matrix.py` tags each stop as `outdoor`, `indoor`, or `restricted` from the location name the trail publishes, and the planner passes that on — per stop in the itinerary, and as a summary above it. The tool deliberately does not claim to know actual opening times; it tells you to check.
 
 ## Features
 

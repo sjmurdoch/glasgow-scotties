@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import re
 
 import pytest
@@ -318,6 +319,107 @@ def test_repeated_street_names_are_numbered(page):
             repeated = [n for n in stop_names if n.startswith(base)]
             assert all(re.search(r"\(\d+ of \d+\)$", n) for n in repeated), repeated
             break
+
+
+def test_indoor_stops_are_flagged_in_the_itinerary(page):
+    """Three quarters of the trail is behind a door that can be shut."""
+    set_budget(page, 6)
+    plan(page)
+    tags = page.locator("#itinerary .tag").all_inner_texts()
+    assert tags, "expected at least one indoor stop on a city-centre route"
+    assert any("opening hours" in tag for tag in tags)
+
+
+def test_a_route_through_indoor_stops_warns_about_opening_hours(page):
+    set_budget(page, 6)
+    plan(page)
+    notice = page.locator("#access-notice")
+    expect(notice).to_be_visible()
+    expect(notice).to_contain_text("indoors")
+    expect(notice).to_contain_text("opening hours")
+
+
+def test_the_access_warning_clears_when_a_plan_finds_nothing(page):
+    set_budget(page, 6)
+    plan(page)
+    expect(page.locator("#access-notice")).to_be_visible()
+
+    set_budget(page, 0.2)
+    page.click("#plan-button")
+    expect(page.locator("#itinerary")).to_contain_text("No Scotties are reachable", timeout=15000)
+    expect(page.locator("#access-notice")).to_be_hidden()
+
+
+def test_private_sites_are_marked_differently_from_merely_indoor(page, trail_data):
+    restricted = [s for s in trail_data["stops"] if s["access"] == "restricted"]
+    assert restricted, "expected the corporate campuses to be classified"
+    assert {s["name"] for s in restricted} == {"Barclays Campus", "RBS Giffnock"}
+
+
+def test_footer_reports_how_fresh_the_data_is(page, trail_data):
+    expect(page.locator("#data-date")).to_contain_text("checked")
+    expect(page.locator("#data-date")).to_contain_text(trail_data["generated"][:10])
+
+
+def _route_measuring(page, metres: float) -> None:
+    """Make the router report a specific real-world length for the drawn line."""
+
+    def handler(route):
+        route.fulfill(
+            status=200,
+            content_type="application/json",
+            body=json.dumps(
+                {
+                    "code": "Ok",
+                    "routes": [
+                        {
+                            "distance": metres,
+                            "geometry": {
+                                "type": "LineString",
+                                "coordinates": [[-4.2504, 55.8609], [-4.2535, 55.8620]],
+                            },
+                        }
+                    ],
+                }
+            ),
+        )
+
+    page.route("**/router.project-osrm.org/route/**", handler)
+
+
+def test_the_distance_shown_is_the_one_actually_walked(page):
+    """The matrix costs the plan; the drawn route is what gets walked."""
+    _route_measuring(page, 8200)
+    set_budget(page, 9)
+    plan(page)
+    page.wait_for_timeout(1200)
+
+    assert distance_km(page) == pytest.approx(8.2, abs=0.05)
+
+
+def test_a_route_that_measures_over_the_limit_says_so(page):
+    """A silent few percent over budget is how a 7 km walk becomes 7.3 km."""
+    _route_measuring(page, 9800)
+    set_budget(page, 7)
+    plan(page)
+    page.wait_for_timeout(1200)
+
+    expect(page.locator("#status")).to_contain_text("over your limit")
+    expect(page.locator("#status")).to_have_class(re.compile("error"))
+    assert distance_km(page) == pytest.approx(9.8, abs=0.05)
+
+
+def test_the_time_estimate_follows_the_measured_distance(page):
+    _route_measuring(page, 9000)
+    set_budget(page, 9)
+    plan(page)
+    page.wait_for_timeout(1200)
+
+    pace = float(page.input_value("#pace"))
+    dwell = float(page.input_value("#dwell"))
+    stops = int(stat(page, "stops"))
+    expected = (9.0 / pace) * 60 + dwell * stops
+    assert abs(minutes_shown(page) - expected) <= 1.5
 
 
 def test_footer_shows_which_build_is_running(page):
