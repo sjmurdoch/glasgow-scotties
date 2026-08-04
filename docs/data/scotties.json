@@ -1,0 +1,734 @@
+{
+ "source": "https://scottiesinthecity.co.uk/wp-json/wpgmza/v1/markers",
+ "count": 91,
+ "scotties": [
+  {
+   "id": "a-reasonably-accurate-map-of-glasgow-west",
+   "name": "A Reasonably Accurate Map of Glasgow West",
+   "location": "Devonshire Gardens",
+   "lat": 55.882538,
+   "lon": -4.303964,
+   "url": "https://scottiesinthecity.co.uk/sculpture/a-reasonably-accurate-map-of-glasgow-west/"
+  },
+  {
+   "id": "elie-street-nursery",
+   "name": "Angus",
+   "location": "The Mitchell Library",
+   "lat": 55.867125,
+   "lon": -4.252337,
+   "url": "https://scottiesinthecity.co.uk/sculpture/elie-street-nursery/"
+  },
+  {
+   "id": "arnie",
+   "name": "Arnie",
+   "location": "Buchanan Street",
+   "lat": 55.862026,
+   "lon": -4.253577,
+   "url": "https://scottiesinthecity.co.uk/sculpture/arnie/"
+  },
+  {
+   "id": "ashparks-best-friend",
+   "name": "Ashpark’s Best Friend",
+   "location": "Pollock Library",
+   "lat": 55.823008,
+   "lon": -4.345363,
+   "url": "https://scottiesinthecity.co.uk/sculpture/ashparks-best-friend/"
+  },
+  {
+   "id": "banksie",
+   "name": "Banksie",
+   "location": "Elder Park Library",
+   "lat": 55.862061,
+   "lon": -4.322034,
+   "url": "https://scottiesinthecity.co.uk/sculpture/banksie/"
+  },
+  {
+   "id": "bardykes-barking",
+   "name": "Bardykes Barking",
+   "location": "Buchanan Galleries",
+   "lat": 55.863922,
+   "lon": -4.251252,
+   "url": "https://scottiesinthecity.co.uk/sculpture/bardykes-barking/"
+  },
+  {
+   "id": "beam-me-up-scottie",
+   "name": "Beam me up Scottie",
+   "location": "Ashton Lane",
+   "lat": 55.874587,
+   "lon": -4.293169,
+   "url": "https://scottiesinthecity.co.uk/sculpture/beam-me-up-scottie/"
+  },
+  {
+   "id": "blossom",
+   "name": "Blossom",
+   "location": "Rouken Glen Park",
+   "lat": 55.792405,
+   "lon": -4.312224,
+   "url": "https://scottiesinthecity.co.uk/sculpture/blossom/"
+  },
+  {
+   "id": "bonnie",
+   "name": "Bonnie",
+   "location": "Partick Library",
+   "lat": 55.870739,
+   "lon": -4.304728,
+   "url": "https://scottiesinthecity.co.uk/sculpture/bonnie/"
+  },
+  {
+   "id": "bramble",
+   "name": "Bramble",
+   "location": "Woodside Library",
+   "lat": 55.872122,
+   "lon": -4.267169,
+   "url": "https://scottiesinthecity.co.uk/sculpture/bramble/"
+  },
+  {
+   "id": "braw-weegie",
+   "name": "Braw Weegie",
+   "location": "Langside Hall",
+   "lat": 55.831449,
+   "lon": -4.278044,
+   "url": "https://scottiesinthecity.co.uk/sculpture/braw-weegie/"
+  },
+  {
+   "id": "brochan",
+   "name": "Brochan",
+   "location": "Elder Park Library",
+   "lat": 55.862061,
+   "lon": -4.322034,
+   "url": "https://scottiesinthecity.co.uk/sculpture/brochan/"
+  },
+  {
+   "id": "burnie",
+   "name": "Burnie",
+   "location": "Hillhead Library",
+   "lat": 55.876832,
+   "lon": -4.29146,
+   "url": "https://scottiesinthecity.co.uk/sculpture/burnie/"
+  },
+  {
+   "id": "champ",
+   "name": "Champ",
+   "location": "Buchanan Galleries",
+   "lat": 55.863922,
+   "lon": -4.251252,
+   "url": "https://scottiesinthecity.co.uk/sculpture/champ/"
+  },
+  {
+   "id": "charlie",
+   "name": "Charlie",
+   "location": "Bridgeton Library",
+   "lat": 55.849383,
+   "lon": -4.226374,
+   "url": "https://scottiesinthecity.co.uk/sculpture/charlie/"
+  },
+  {
+   "id": "clyde",
+   "name": "Clyde",
+   "location": "The Clydeside Distillery",
+   "lat": 55.86235,
+   "lon": -4.296441,
+   "url": "https://scottiesinthecity.co.uk/sculpture/clyde/"
+  },
+  {
+   "id": "commander-spot",
+   "name": "Commander Spot",
+   "location": "The Mitchell Library",
+   "lat": 55.867125,
+   "lon": -4.252337,
+   "url": "https://scottiesinthecity.co.uk/sculpture/commander-spot/"
+  },
+  {
+   "id": "ctrlaltdeleash",
+   "name": "Ctrl+Alt+Deleash",
+   "location": "Barclays Campus",
+   "lat": 55.855173,
+   "lon": -4.262719,
+   "url": "https://scottiesinthecity.co.uk/sculpture/ctrlaltdeleash/"
+  },
+  {
+   "id": "cu-sith",
+   "name": "Cù-Sìth",
+   "location": "Glasgow Necropolis",
+   "lat": 55.862739,
+   "lon": -4.232068,
+   "url": "https://scottiesinthecity.co.uk/sculpture/cu-sith/"
+  },
+  {
+   "id": "dear-green-place",
+   "name": "Dear Green Place",
+   "location": "Glasgow University",
+   "lat": 55.871902,
+   "lon": -4.288022,
+   "url": "https://scottiesinthecity.co.uk/sculpture/dear-green-place/"
+  },
+  {
+   "id": "dogs-dogs-dogs-dogs-dogs-dogs-dogs",
+   "name": "Dogs! Dogs! Dogs! Dogs! Dogs! Dogs! Dogs!",
+   "location": "Glasgow Green",
+   "lat": 55.853465,
+   "lon": -4.245125,
+   "url": "https://scottiesinthecity.co.uk/sculpture/dogs-dogs-dogs-dogs-dogs-dogs-dogs/"
+  },
+  {
+   "id": "dottie-the-scottie",
+   "name": "Dottie the Scottie",
+   "location": "Hillhead Library",
+   "lat": 55.876832,
+   "lon": -4.29146,
+   "url": "https://scottiesinthecity.co.uk/sculpture/dottie-the-scottie/"
+  },
+  {
+   "id": "douggie-the-deco-doggie",
+   "name": "Douggie the Deco Doggie",
+   "location": "Pollock Country Park",
+   "lat": 55.830567,
+   "lon": -4.307881,
+   "url": "https://scottiesinthecity.co.uk/sculpture/douggie-the-deco-doggie/"
+  },
+  {
+   "id": "drumchapel-high-school",
+   "name": "Drumchapel High School",
+   "location": "Whiteinch Library",
+   "lat": 55.874542,
+   "lon": -4.333453,
+   "url": "https://scottiesinthecity.co.uk/sculpture/drumchapel-high-school/"
+  },
+  {
+   "id": "duke",
+   "name": "Duke",
+   "location": "Gallery of Modern Art",
+   "lat": 55.860171,
+   "lon": -4.251988,
+   "url": "https://scottiesinthecity.co.uk/sculpture/duke/"
+  },
+  {
+   "id": "eastie-the-super-scottie",
+   "name": "Eastie the Super Scottie",
+   "location": "Bridgeton Library",
+   "lat": 55.849383,
+   "lon": -4.226374,
+   "url": "https://scottiesinthecity.co.uk/sculpture/eastie-the-super-scottie/"
+  },
+  {
+   "id": "every-splash-belongs",
+   "name": "Every Splash Belongs",
+   "location": "Elder Park Library",
+   "lat": 55.862061,
+   "lon": -4.322034,
+   "url": "https://scottiesinthecity.co.uk/sculpture/every-splash-belongs/"
+  },
+  {
+   "id": "flowers-oscotland",
+   "name": "Flowers O’Scotland",
+   "location": "Braehead Shopping Centre",
+   "lat": 55.875524,
+   "lon": -4.365012,
+   "url": "https://scottiesinthecity.co.uk/sculpture/flowers-oscotland/"
+  },
+  {
+   "id": "glasgow-salad",
+   "name": "Glasgow Salad",
+   "location": "Clyde Steet",
+   "lat": 55.85559,
+   "lon": -4.255078,
+   "url": "https://scottiesinthecity.co.uk/sculpture/glasgow-salad/"
+  },
+  {
+   "id": "ground-control-to-major-canis",
+   "name": "Ground Control to Major Canis",
+   "location": "Rottenrow Gardens",
+   "lat": 55.862276,
+   "lon": -4.244718,
+   "url": "https://scottiesinthecity.co.uk/sculpture/ground-control-to-major-canis/"
+  },
+  {
+   "id": "haggis",
+   "name": "Haggis",
+   "location": "Pollock Library",
+   "lat": 55.823008,
+   "lon": -4.345363,
+   "url": "https://scottiesinthecity.co.uk/sculpture/haggis/"
+  },
+  {
+   "id": "st-clares-day-nursery",
+   "name": "Haggis by St Clare’s Day Nursery",
+   "location": "Dennistoun Library",
+   "lat": 55.858996,
+   "lon": -4.221454,
+   "url": "https://scottiesinthecity.co.uk/sculpture/st-clares-day-nursery/"
+  },
+  {
+   "id": "hamish",
+   "name": "Hamish",
+   "location": "Gorbals Library",
+   "lat": 55.848922,
+   "lon": -4.250634,
+   "url": "https://scottiesinthecity.co.uk/sculpture/hamish/"
+  },
+  {
+   "id": "hammy",
+   "name": "Hammy",
+   "location": "Bridgeton Library",
+   "lat": 55.849383,
+   "lon": -4.226374,
+   "url": "https://scottiesinthecity.co.uk/sculpture/hammy/"
+  },
+  {
+   "id": "harry-our-unicorn-scottie",
+   "name": "Harry our Unicorn Scottie",
+   "location": "Parkhead Library",
+   "lat": 55.852556,
+   "lon": -4.197051,
+   "url": "https://scottiesinthecity.co.uk/sculpture/harry-our-unicorn-scottie/"
+  },
+  {
+   "id": "heathery-knowe-primary-school",
+   "name": "Heathery Knowe Primary School",
+   "location": "Parkhead Library",
+   "lat": 55.852556,
+   "lon": -4.197051,
+   "url": "https://scottiesinthecity.co.uk/sculpture/heathery-knowe-primary-school/"
+  },
+  {
+   "id": "i-love-scotland-by-glen",
+   "name": "I love Scotland by Glen",
+   "location": "Dennistoun Library",
+   "lat": 55.858996,
+   "lon": -4.221454,
+   "url": "https://scottiesinthecity.co.uk/sculpture/i-love-scotland-by-glen/"
+  },
+  {
+   "id": "in-the-garden",
+   "name": "In the Garden",
+   "location": "Queens Park",
+   "lat": 55.83188,
+   "lon": -4.267202,
+   "url": "https://scottiesinthecity.co.uk/sculpture/in-the-garden/"
+  },
+  {
+   "id": "joseph",
+   "name": "Joseph",
+   "location": "The Mitchell Library",
+   "lat": 55.867125,
+   "lon": -4.252337,
+   "url": "https://scottiesinthecity.co.uk/sculpture/joseph/"
+  },
+  {
+   "id": "junior",
+   "name": "Junior",
+   "location": "Dennistoun Library",
+   "lat": 55.858996,
+   "lon": -4.221454,
+   "url": "https://scottiesinthecity.co.uk/sculpture/junior/"
+  },
+  {
+   "id": "karly-the-kirkhill-dog",
+   "name": "Karly the Kirkhill Dog",
+   "location": "Gorbals Library",
+   "lat": 55.848922,
+   "lon": -4.250634,
+   "url": "https://scottiesinthecity.co.uk/sculpture/karly-the-kirkhill-dog/"
+  },
+  {
+   "id": "katie-morags-scottie",
+   "name": "Katie Morag’s Scottie",
+   "location": "Bridgeton Library",
+   "lat": 55.849383,
+   "lon": -4.226374,
+   "url": "https://scottiesinthecity.co.uk/sculpture/katie-morags-scottie/"
+  },
+  {
+   "id": "kelvin",
+   "name": "Kelvin",
+   "location": "Kelvingrove Art Gallery",
+   "lat": 55.868938,
+   "lon": -4.28993,
+   "url": "https://scottiesinthecity.co.uk/sculpture/kelvin/"
+  },
+  {
+   "id": "kibble-the-greenhouse-scottie",
+   "name": "Kibble – The Greenhouse Scottie",
+   "location": "Glasgow Botanic Gardens",
+   "lat": 55.879234,
+   "lon": -4.290578,
+   "url": "https://scottiesinthecity.co.uk/sculpture/kibble-the-greenhouse-scottie/"
+  },
+  {
+   "id": "kirk",
+   "name": "Kirk",
+   "location": "The Mitchell Library",
+   "lat": 55.867125,
+   "lon": -4.252337,
+   "url": "https://scottiesinthecity.co.uk/sculpture/kirk/"
+  },
+  {
+   "id": "langlassie",
+   "name": "Langlassie",
+   "location": "Partick Library",
+   "lat": 55.870739,
+   "lon": -4.304728,
+   "url": "https://scottiesinthecity.co.uk/sculpture/langlassie/"
+  },
+  {
+   "id": "lochie",
+   "name": "Lochie",
+   "location": "Buchanan Galleries",
+   "lat": 55.863922,
+   "lon": -4.251252,
+   "url": "https://scottiesinthecity.co.uk/sculpture/lochie/"
+  },
+  {
+   "id": "mackintosh",
+   "name": "Mackintosh",
+   "location": "Silverburn Shopping Centre",
+   "lat": 55.823208,
+   "lon": -4.342535,
+   "url": "https://scottiesinthecity.co.uk/sculpture/mackintosh/"
+  },
+  {
+   "id": "maggie",
+   "name": "Maggie",
+   "location": "Woodside Library",
+   "lat": 55.872122,
+   "lon": -4.267169,
+   "url": "https://scottiesinthecity.co.uk/sculpture/maggie/"
+  },
+  {
+   "id": "maggie-mac",
+   "name": "Maggie Mac",
+   "location": "House for an Art Lover",
+   "lat": 55.847146,
+   "lon": -4.313723,
+   "url": "https://scottiesinthecity.co.uk/sculpture/maggie-mac/"
+  },
+  {
+   "id": "mcdoodle",
+   "name": "McDoodle",
+   "location": "Buchanan Galleries",
+   "lat": 55.863922,
+   "lon": -4.251252,
+   "url": "https://scottiesinthecity.co.uk/sculpture/mcdoodle/"
+  },
+  {
+   "id": "millie",
+   "name": "Millie",
+   "location": "Dennistoun Library",
+   "lat": 55.858996,
+   "lon": -4.221454,
+   "url": "https://scottiesinthecity.co.uk/sculpture/millie/"
+  },
+  {
+   "id": "milton-mctominay",
+   "name": "Milton McTominay",
+   "location": "Gorbals Library",
+   "lat": 55.848922,
+   "lon": -4.250634,
+   "url": "https://scottiesinthecity.co.uk/sculpture/milton-mctominay/"
+  },
+  {
+   "id": "mothers-pride",
+   "name": "Mothers Pride",
+   "location": "Govan Footbridge",
+   "lat": 55.864115,
+   "lon": -4.309889,
+   "url": "https://scottiesinthecity.co.uk/sculpture/mothers-pride/"
+  },
+  {
+   "id": "nature-reclaims",
+   "name": "Nature Reclaims",
+   "location": "The Social Hub",
+   "lat": 55.857825,
+   "lon": -4.246959,
+   "url": "https://scottiesinthecity.co.uk/sculpture/nature-reclaims/"
+  },
+  {
+   "id": "paisley-and-proud",
+   "name": "Paisley and Proud",
+   "location": "Paisley Abbey",
+   "lat": 55.844449,
+   "lon": -4.421242,
+   "url": "https://scottiesinthecity.co.uk/sculpture/paisley-and-proud/"
+  },
+  {
+   "id": "parkington",
+   "name": "Parkington",
+   "location": "Parkhead Library",
+   "lat": 55.852556,
+   "lon": -4.197051,
+   "url": "https://scottiesinthecity.co.uk/sculpture/parkington/"
+  },
+  {
+   "id": "penny-sandwoof",
+   "name": "Penny Sandwoof",
+   "location": "Pollock Library",
+   "lat": 55.823008,
+   "lon": -4.345363,
+   "url": "https://scottiesinthecity.co.uk/sculpture/penny-sandwoof/"
+  },
+  {
+   "id": "pirie-park-haggis",
+   "name": "Pirie Park – Haggis",
+   "location": "Elder Park Library",
+   "lat": 55.862061,
+   "lon": -4.322034,
+   "url": "https://scottiesinthecity.co.uk/sculpture/pirie-park-haggis/"
+  },
+  {
+   "id": "poppin-scott",
+   "name": "Poppin’ Scott",
+   "location": "Buchanan Galleries",
+   "lat": 55.863922,
+   "lon": -4.251252,
+   "url": "https://scottiesinthecity.co.uk/sculpture/poppin-scott/"
+  },
+  {
+   "id": "poppy",
+   "name": "Poppy",
+   "location": "Whiteinch Library",
+   "lat": 55.874542,
+   "lon": -4.333453,
+   "url": "https://scottiesinthecity.co.uk/sculpture/poppy/"
+  },
+  {
+   "id": "rennie",
+   "name": "Rennie",
+   "location": "St Mungo Museum",
+   "lat": 55.862253,
+   "lon": -4.236272,
+   "url": "https://scottiesinthecity.co.uk/sculpture/rennie/"
+  },
+  {
+   "id": "robo-doggo",
+   "name": "Robo Doggo",
+   "location": "Glasgow Science Centre",
+   "lat": 55.858301,
+   "lon": -4.29316,
+   "url": "https://scottiesinthecity.co.uk/sculpture/robo-doggo/"
+  },
+  {
+   "id": "rochy-the-rocket-dog",
+   "name": "Rochy the Rocket Dog",
+   "location": "Parkhead Library",
+   "lat": 55.852556,
+   "lon": -4.197051,
+   "url": "https://scottiesinthecity.co.uk/sculpture/rochy-the-rocket-dog/"
+  },
+  {
+   "id": "scotlands-big-5",
+   "name": "Scotland’s Big 5",
+   "location": "Kelvingrove Park",
+   "lat": 55.867918,
+   "lon": -4.283651,
+   "url": "https://scottiesinthecity.co.uk/sculpture/scotlands-big-5/"
+  },
+  {
+   "id": "scotstoun-primary",
+   "name": "Scotstoun Primary",
+   "location": "Partick Library",
+   "lat": 55.870739,
+   "lon": -4.304728,
+   "url": "https://scottiesinthecity.co.uk/sculpture/scotstoun-primary/"
+  },
+  {
+   "id": "scott-mcdoginay",
+   "name": "Scott McDoginay",
+   "location": "Partick Library",
+   "lat": 55.870739,
+   "lon": -4.304728,
+   "url": "https://scottiesinthecity.co.uk/sculpture/scott-mcdoginay/"
+  },
+  {
+   "id": "scottie-strive",
+   "name": "Scottie Strive",
+   "location": "Woodside Library",
+   "lat": 55.872122,
+   "lon": -4.267169,
+   "url": "https://scottiesinthecity.co.uk/sculpture/scottie-strive/"
+  },
+  {
+   "id": "scottie-the-bruce",
+   "name": "Scottie the Bruce",
+   "location": "Plantation Quay (near STV)",
+   "lat": 55.857554,
+   "lon": -4.287272,
+   "url": "https://scottiesinthecity.co.uk/sculpture/scottie-the-bruce/"
+  },
+  {
+   "id": "scottiestoun",
+   "name": "Scottiestoun",
+   "location": "Victoria Park",
+   "lat": 55.876153,
+   "lon": -4.331465,
+   "url": "https://scottiesinthecity.co.uk/sculpture/scottiestoun/"
+  },
+  {
+   "id": "sherlock-bones",
+   "name": "Sherlock Bones",
+   "location": "RBS Giffnock",
+   "lat": 55.803966,
+   "lon": -4.295006,
+   "url": "https://scottiesinthecity.co.uk/sculpture/sherlock-bones/"
+  },
+  {
+   "id": "shipyard-scottie",
+   "name": "Shipyard Scottie",
+   "location": "Riverside Museum",
+   "lat": 55.864823,
+   "lon": -4.307716,
+   "url": "https://scottiesinthecity.co.uk/sculpture/shipyard-scottie/"
+  },
+  {
+   "id": "sir-wags-a-lot",
+   "name": "Sir-Wags-A-Lot",
+   "location": "The National Piping Centre",
+   "lat": 55.866936,
+   "lon": -4.256453,
+   "url": "https://scottiesinthecity.co.uk/sculpture/sir-wags-a-lot/"
+  },
+  {
+   "id": "sparky",
+   "name": "Sparky",
+   "location": "Hillhead Library",
+   "lat": 55.876832,
+   "lon": -4.29146,
+   "url": "https://scottiesinthecity.co.uk/sculpture/sparky/"
+  },
+  {
+   "id": "special-duglivery",
+   "name": "Special Duglivery",
+   "location": "Dumbarton Road",
+   "lat": 55.87018,
+   "lon": -4.295718,
+   "url": "https://scottiesinthecity.co.uk/sculpture/special-duglivery/"
+  },
+  {
+   "id": "spotty-the-scottie",
+   "name": "Spotty the Scottie",
+   "location": "Pollock Library",
+   "lat": 55.823008,
+   "lon": -4.345363,
+   "url": "https://scottiesinthecity.co.uk/sculpture/spotty-the-scottie/"
+  },
+  {
+   "id": "star",
+   "name": "Star",
+   "location": "Woodside Library",
+   "lat": 55.872122,
+   "lon": -4.267169,
+   "url": "https://scottiesinthecity.co.uk/sculpture/star/"
+  },
+  {
+   "id": "sunflower",
+   "name": "Sunflower",
+   "location": "Woodside Library",
+   "lat": 55.872122,
+   "lon": -4.267169,
+   "url": "https://scottiesinthecity.co.uk/sculpture/sunflower/"
+  },
+  {
+   "id": "sunny",
+   "name": "Sunny",
+   "location": "Buchanan Galleries",
+   "lat": 55.863922,
+   "lon": -4.251252,
+   "url": "https://scottiesinthecity.co.uk/sculpture/sunny/"
+  },
+  {
+   "id": "sursum-semper-scottie",
+   "name": "Sursum Semper Scottie",
+   "location": "Buchanan Galleries",
+   "lat": 55.863922,
+   "lon": -4.251252,
+   "url": "https://scottiesinthecity.co.uk/sculpture/sursum-semper-scottie/"
+  },
+  {
+   "id": "tenement-scottie",
+   "name": "Tenement Scottie",
+   "location": "Buchanan Street",
+   "lat": 55.860574,
+   "lon": -4.25409,
+   "url": "https://scottiesinthecity.co.uk/sculpture/tenement-scottie/"
+  },
+  {
+   "id": "the-clockwork-orange",
+   "name": "The Clockwork Orange",
+   "location": "St Mungo Square",
+   "lat": 55.871587,
+   "lon": -4.295275,
+   "url": "https://scottiesinthecity.co.uk/sculpture/the-clockwork-orange/"
+  },
+  {
+   "id": "knightswood-primary",
+   "name": "The Modernist Mutt",
+   "location": "Whiteinch Library",
+   "lat": 55.874542,
+   "lon": -4.333453,
+   "url": "https://scottiesinthecity.co.uk/sculpture/knightswood-primary/"
+  },
+  {
+   "id": "tunnocks-teacake-travel-patch-scottie",
+   "name": "Tunnock’s Teacake Travel Patch Scottie",
+   "location": "Doulton Fountain",
+   "lat": 55.851708,
+   "lon": -4.236147,
+   "url": "https://scottiesinthecity.co.uk/sculpture/tunnocks-teacake-travel-patch-scottie/"
+  },
+  {
+   "id": "unity-the-brave",
+   "name": "Unity the Brave",
+   "location": "Gorbals Library",
+   "lat": 55.848922,
+   "lon": -4.250634,
+   "url": "https://scottiesinthecity.co.uk/sculpture/unity-the-brave/"
+  },
+  {
+   "id": "wanderlust",
+   "name": "Wanderlust",
+   "location": "Buchanan Bus Station",
+   "lat": 55.865056,
+   "lon": -4.25251,
+   "url": "https://scottiesinthecity.co.uk/sculpture/wanderlust/"
+  },
+  {
+   "id": "we-have-the-right-to-belong",
+   "name": "We Have The Right To Belong",
+   "location": "Whiteinch Library",
+   "lat": 55.874542,
+   "lon": -4.333453,
+   "url": "https://scottiesinthecity.co.uk/sculpture/we-have-the-right-to-belong/"
+  },
+  {
+   "id": "wee-mac",
+   "name": "Wee Mac",
+   "location": "Hillhead Library",
+   "lat": 55.876832,
+   "lon": -4.29146,
+   "url": "https://scottiesinthecity.co.uk/sculpture/wee-mac/"
+  },
+  {
+   "id": "westie-highland-way",
+   "name": "Westie Highland Way",
+   "location": "West Highland Way Start Point, Milngavie",
+   "lat": 55.941466,
+   "lon": -4.318042,
+   "url": "https://scottiesinthecity.co.uk/sculpture/westie-highland-way/"
+  },
+  {
+   "id": "woofy",
+   "name": "Woofy",
+   "location": "The Mitchell Library",
+   "lat": 55.867125,
+   "lon": -4.252337,
+   "url": "https://scottiesinthecity.co.uk/sculpture/woofy/"
+  },
+  {
+   "id": "worldie",
+   "name": "Worldie",
+   "location": "Glasgow Central",
+   "lat": 55.859194,
+   "lon": -4.258055,
+   "url": "https://scottiesinthecity.co.uk/sculpture/worldie/"
+  }
+ ]
+}
