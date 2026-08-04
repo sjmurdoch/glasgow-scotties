@@ -1,0 +1,31 @@
+# Configuration for the Scotties in the City data pipeline.
+#
+# Every setting below can also be supplied as a command-line option or an
+# environment variable. Precedence, lowest to highest:
+#
+#   config.toml  <  environment variable  <  command-line option
+#
+# The naming is mechanical, so a setting is easy to translate between forms:
+#
+#   [osrm] profile   ->  SCOTTIES_OSRM_PROFILE       ->  --osrm-profile
+#   [output] data_dir->  SCOTTIES_OUTPUT_DATA_DIR    ->  --output-data-dir
+
+[source]
+# WP Go Maps REST endpoint backing the map on https://scottiesinthecity.co.uk/art-trail/
+markers_url = "https://scottiesinthecity.co.uk/wp-json/wpgmza/v1/markers"
+# The trail listing page, used to cross-check that every sculpture has a marker.
+trail_url = "https://scottiesinthecity.co.uk/art-trail/"
+timeout_seconds = 60
+
+[osrm]
+# Public OSRM demo server. Respect its usage policy: it is rate limited and
+# intended for light use. Point this at your own instance for heavy work.
+base_url = "https://router.project-osrm.org"
+profile = "foot"
+# Maximum coordinates per table request. The demo server caps this at 100.
+max_table_size = 100
+# Seconds to wait between requests, to stay friendly to the demo server.
+rate_limit_seconds = 1.0
+
+[output]
+data_dir = "docs/data"

@@ -1,0 +1,17 @@
+[project]
+name = "glasgow-scotties"
+version = "0.1.0"
+description = "Route planner for the Scotties in the City art trail in Glasgow"
+requires-python = ">=3.11"
+dependencies = [
+    "requests>=2.32",
+]
+
+[dependency-groups]
+dev = [
+    "playwright>=1.48",
+    "pytest>=8.3",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
