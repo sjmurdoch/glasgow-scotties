@@ -26,6 +26,11 @@ jobs:
 
       - uses: actions/configure-pages@v5
 
+      # Records the commit in the footer of the page that is about to ship.
+      # This edits the throwaway checkout only; nothing is committed back.
+      - name: Stamp the build with its commit
+        run: python3 scripts/stamp_build.py
+
       - uses: actions/upload-pages-artifact@v3
         with:
           path: docs

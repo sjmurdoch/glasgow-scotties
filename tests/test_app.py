@@ -320,6 +320,13 @@ def test_repeated_street_names_are_numbered(page):
             break
 
 
+def test_footer_shows_which_build_is_running(page):
+    build = page.locator("#build-version")
+    expect(build).to_be_visible()
+    # Unstamped locally; the deploy workflow replaces this with the commit.
+    expect(build).to_contain_text("working copy")
+
+
 def test_map_legend_explains_the_pins(page):
     legend = page.locator(".legend")
     expect(legend).to_be_visible()

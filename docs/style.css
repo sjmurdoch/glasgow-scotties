@@ -266,6 +266,8 @@ footer {
   font-size: 0.82rem;
 }
 footer p { margin: 0.3rem 0; }
+footer .build { font-size: 0.76rem; opacity: 0.8; }
+footer .build code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
 
 /* Map markers */
 .pin {
