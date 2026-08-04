@@ -33,7 +33,13 @@
       <p class="hint" id="start-label">Start point: George Square, Glasgow</p>
     </div>
 
-    <div class="field">
+    <fieldset class="field">
+      <legend>Limit my walk by</legend>
+      <label class="check"><input type="radio" name="limit" value="distance" checked> Distance</label>
+      <label class="check"><input type="radio" name="limit" value="time"> Time available</label>
+    </fieldset>
+
+    <div class="field" id="distance-field">
       <label for="distance">Maximum walking distance: <output id="distance-output">5.0 km</output></label>
       <input type="range" id="distance" min="0.5" max="30" step="0.5" value="5">
       <div class="row">
@@ -42,14 +48,25 @@
       </div>
     </div>
 
+    <div class="field" id="time-field" hidden>
+      <label for="time-hours">Time available: <output id="time-output">2h 0m</output></label>
+      <div class="row">
+        <input type="number" id="time-hours" min="0" max="12" step="1" value="2" aria-label="Hours available">
+        <span class="unit">hours</span>
+        <input type="number" id="time-minutes" min="0" max="59" step="5" value="0" aria-label="Minutes available">
+        <span class="unit">min</span>
+      </div>
+      <p class="hint" id="time-budget-hint">About 9.0 km of walking, once time at each stop is taken off.</p>
+    </div>
+
     <fieldset class="field">
       <legend>Route shape</legend>
       <label class="check"><input type="radio" name="shape" value="loop" checked> Return to my start</label>
       <label class="check"><input type="radio" name="shape" value="oneway"> Finish anywhere</label>
     </fieldset>
 
-    <details class="field">
-      <summary>Walking pace</summary>
+    <details class="field" id="pace-details">
+      <summary>Walking pace and time at each stop</summary>
       <div class="row">
         <input type="number" id="pace" min="1" max="8" step="0.1" value="4.5" aria-label="Walking speed in kilometres per hour">
         <span class="unit">km/h</span>
@@ -58,6 +75,7 @@
         <input type="number" id="dwell" min="0" max="30" step="1" value="3" aria-label="Minutes spent at each stop">
         <span class="unit">min per stop</span>
       </div>
+      <p class="hint">Used to estimate how long your walk takes, and to work out how far you can get when you set a time limit.</p>
     </details>
 
     <button type="button" id="plan-button" class="primary">Plan my route</button>

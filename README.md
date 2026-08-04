@@ -35,16 +35,23 @@ So the 50×50 matrix of walking distances is fetched once from [OSRM](https://pr
 
 ### Choosing the route
 
-Maximising sculptures collected within a distance budget is an [orienteering problem](https://en.wikipedia.org/wiki/Orienteering_problem) — a prize-collecting travelling salesman with a fuel limit. It is NP-hard, so `docs/route.js` uses a randomised greedy construction (GRASP) followed by 2-opt and Or-opt local search, restarted a few hundred times within a time bound.
+Maximising sculptures collected within a budget is an [orienteering problem](https://en.wikipedia.org/wiki/Orienteering_problem) — a prize-collecting travelling salesman with a fuel limit. It is NP-hard, so `docs/route.js` uses a randomised greedy construction (GRASP) followed by 2-opt and Or-opt local search, restarted a few hundred times within a time bound.
 
 Two details matter. The distance matrix is asymmetric, because the foot profile still respects some one-way restrictions, so reversing a segment means re-measuring it rather than comparing edge by edge. And after local search frees up distance, the planner tries to spend it on more stops before giving up.
+
+### Limiting by time rather than distance
+
+Most people know how long they have, not how many kilometres they want. Setting a time limit converts to the same currency the optimiser already works in: available minutes multiplied by walking pace becomes the distance budget, and the minutes spent at each stop become a *per-stop* cost charged alongside the walk to it.
+
+Charging that per stop rather than correcting for it afterwards is what makes the answer right. How much lingering time a route needs depends on how many stops it chooses, which is exactly what the optimiser is deciding — so the two have to be traded off together. Raise the time at each stop from 3 to 15 minutes and a two-hour walk drops from seven stops to four, instead of quietly overrunning.
 
 At 50 stops this settles on the optimum, or very close to it, in well under a second.
 
 ## Features
 
 - Start from your GPS location, a searched address or postcode, or a point picked on the map
-- Choose any walking budget; loop back to the start or finish wherever the route ends
+- Limit the walk by **distance** or by **time available**, at your own walking pace
+- Loop back to the start, or finish wherever the route ends
 - Estimated walking time from your own pace and how long you linger at each stop
 - Tick off Scotties you have already found; they are excluded from future routes and remembered in your browser
 - Shareable links that restore a plan, and a Google Maps handoff for turn-by-turn directions

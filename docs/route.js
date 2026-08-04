@@ -35,7 +35,7 @@ function makeDistance({ matrix, startToStop, stopToStart, roundTrip }) {
   };
 }
 
-function routeLength(sequence, distance) {
+function travelDistance(sequence, distance) {
   let total = 0;
   let previous = START;
   for (const stop of sequence) {
@@ -43,6 +43,14 @@ function routeLength(sequence, distance) {
     previous = stop;
   }
   return total + distance(previous, END);
+}
+
+// What a route spends against the budget. Visiting a stop can cost more than
+// the walk to it -- when the budget is a time limit, every stop also consumes
+// however long the user lingers there. Charging that per stop is what keeps
+// the optimiser honest: otherwise it packs in stops that cannot be afforded.
+function routeCost(sequence, distance, stopCost) {
+  return travelDistance(sequence, distance) + stopCost * sequence.length;
 }
 
 function routePrize(sequence, prizes) {
@@ -62,8 +70,18 @@ function isBetter(candidate, incumbent) {
 
 // Greedily insert whichever stop gives the best Scotties-per-extra-metre,
 // choosing at random among the top few so that restarts explore differently.
-function construct({ sequence, used, candidates, prizes, distance, budget, random, greediness }) {
-  let length = routeLength(sequence, distance);
+function construct({
+  sequence,
+  used,
+  candidates,
+  prizes,
+  distance,
+  budget,
+  stopCost,
+  random,
+  greediness,
+}) {
+  let length = routeCost(sequence, distance, stopCost);
 
   for (;;) {
     const options = [];
@@ -73,7 +91,8 @@ function construct({ sequence, used, candidates, prizes, distance, budget, rando
       for (let position = 0; position <= sequence.length; position += 1) {
         const before = position === 0 ? START : sequence[position - 1];
         const after = position === sequence.length ? END : sequence[position];
-        const delta = distance(before, stop) + distance(stop, after) - distance(before, after);
+        const delta =
+          distance(before, stop) + distance(stop, after) - distance(before, after) + stopCost;
         if (length + delta > budget) continue;
         // A stop sharing a snapped point with its neighbour costs nothing to
         // add, so floor the denominator rather than dividing by zero.
@@ -95,9 +114,10 @@ function construct({ sequence, used, candidates, prizes, distance, budget, rando
 
 // Shorten the walk without dropping any stop, freeing budget for more.
 // The matrix is asymmetric, so a reversed segment has to be re-measured
-// rather than compared edge by edge.
-function improve(sequence, distance) {
-  let length = routeLength(sequence, distance);
+// rather than compared edge by edge. Reordering never changes how many stops
+// are visited, so the per-stop cost stays constant throughout.
+function improve(sequence, distance, stopCost) {
+  let length = routeCost(sequence, distance, stopCost);
   if (sequence.length < 3) return { sequence, length };
 
   let improved = true;
@@ -111,7 +131,7 @@ function improve(sequence, distance) {
         const segment = candidate.slice(i, j + 1);
         segment.reverse();
         candidate.splice(i, segment.length, ...segment);
-        const candidateLength = routeLength(candidate, distance);
+        const candidateLength = routeCost(candidate, distance, stopCost);
         if (candidateLength < length - 1e-6) {
           sequence = candidate;
           length = candidateLength;
@@ -129,7 +149,7 @@ function improve(sequence, distance) {
           if (position === i) continue;
           const candidate = remainder.slice();
           candidate.splice(position, 0, ...segment);
-          const candidateLength = routeLength(candidate, distance);
+          const candidateLength = routeCost(candidate, distance, stopCost);
           if (candidateLength < length - 1e-6) {
             sequence = candidate;
             length = candidateLength;
@@ -144,20 +164,26 @@ function improve(sequence, distance) {
 }
 
 /**
- * Plan the best route we can find within the distance budget.
+ * Plan the best route we can find within the budget.
+ *
+ * Costs are in metres. A time limit is expressed in the same currency by the
+ * caller: multiply the available minutes by the walking pace to get `budget`,
+ * and the minutes spent at each stop by that same pace to get `stopCost`.
  *
  * @param {object} options
  * @param {number[][]} options.matrix     Stop-to-stop walking distances, metres.
  * @param {number[]} options.prizes       Scotties collectable at each stop.
  * @param {number[]} options.startToStop  Distance from the user's start to each stop.
  * @param {number[]} options.stopToStart  Distance from each stop back to the start.
- * @param {number} options.budget         Maximum total walking distance, metres.
+ * @param {number} options.budget         Maximum total cost, metres.
+ * @param {number} [options.stopCost]     Cost charged for each stop visited, metres.
  * @param {boolean} [options.roundTrip]   Whether the walk must return to the start.
  * @param {number[]} [options.skip]       Stop indices to leave out entirely.
  * @param {number} [options.restarts]     Maximum randomised attempts to make.
  * @param {number} [options.timeLimitMs]  Stop restarting once this long has passed.
  * @param {number} [options.seed]         RNG seed, for reproducibility.
- * @returns {{stops: number[], scotties: number, distance: number}}
+ * @returns {{stops: number[], scotties: number, distance: number, cost: number}}
+ *          `distance` is walking only; `cost` also includes the per-stop charge.
  */
 export function planRoute(options) {
   const {
@@ -166,6 +192,7 @@ export function planRoute(options) {
     startToStop,
     stopToStart,
     budget,
+    stopCost = 0,
     roundTrip = true,
     skip = [],
     restarts = 200,
@@ -182,10 +209,10 @@ export function planRoute(options) {
   const candidates = [];
   for (let stop = 0; stop < prizes.length; stop += 1) {
     if (excluded.has(stop) || prizes[stop] <= 0) continue;
-    if (distance(START, stop) + distance(stop, END) <= budget) candidates.push(stop);
+    if (distance(START, stop) + distance(stop, END) + stopCost <= budget) candidates.push(stop);
   }
 
-  let best = { stops: [], scotties: 0, distance: 0 };
+  let best = { stops: [], scotties: 0, distance: 0, cost: 0 };
   if (candidates.length === 0) return best;
 
   // Long routes make each restart costly, so cap the total search time. The
@@ -205,6 +232,7 @@ export function planRoute(options) {
       prizes,
       distance,
       budget,
+      stopCost,
       random,
       greediness,
     });
@@ -212,7 +240,7 @@ export function planRoute(options) {
     // Tighten the route, then spend whatever budget that freed up.
     let length;
     for (;;) {
-      ({ sequence, length } = improve(sequence, distance));
+      ({ sequence, length } = improve(sequence, distance, stopCost));
       const before = sequence.length;
       ({ sequence, length } = construct({
         sequence,
@@ -221,6 +249,7 @@ export function planRoute(options) {
         prizes,
         distance,
         budget,
+        stopCost,
         random,
         greediness,
       }));
@@ -230,7 +259,8 @@ export function planRoute(options) {
     const candidateResult = {
       stops: sequence,
       scotties: routePrize(sequence, prizes),
-      distance: length,
+      distance: length - stopCost * sequence.length,
+      cost: length,
     };
     if (isBetter(candidateResult, best)) best = candidateResult;
   }
@@ -243,10 +273,11 @@ export function planRoute(options) {
  * search that produced it.
  */
 export function measureRoute(sequence, options) {
-  const { matrix, prizes, startToStop, stopToStart, roundTrip = true } = options;
+  const { matrix, prizes, startToStop, stopToStart, roundTrip = true, stopCost = 0 } = options;
   const distance = makeDistance({ matrix, startToStop, stopToStart, roundTrip });
   return {
-    distance: routeLength(sequence, distance),
+    distance: travelDistance(sequence, distance),
+    cost: routeCost(sequence, distance, stopCost),
     scotties: routePrize(sequence, prizes),
   };
 }

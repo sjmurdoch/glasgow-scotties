@@ -105,6 +105,30 @@ def test_stops_with_nothing_left_are_ignored(plan, trail_data):
     assert 0 not in result["stops"]
 
 
+def test_per_stop_cost_counts_against_the_budget(plan):
+    """With a per-stop charge, travel plus charges must stay within budget."""
+    result = plan(budget=10000, stopCost=750)
+    assert result["cost"] <= 10000 + 1e-6
+    assert result["cost"] == pytest.approx(
+        result["distance"] + 750 * len(result["stops"]), abs=1.0
+    )
+    assert result["verifiedDistance"] == pytest.approx(result["distance"], abs=1.0)
+
+
+def test_a_costlier_stop_buys_fewer_of_them(plan):
+    """Charging more per stop must trade stops away, not overrun the budget."""
+    cheap = plan(budget=10000, stopCost=0)
+    dear = plan(budget=10000, stopCost=1500)
+    assert len(dear["stops"]) < len(cheap["stops"])
+    assert dear["cost"] <= 10000 + 1e-6
+
+
+def test_per_stop_cost_can_rule_every_stop_out(plan):
+    result = plan(budget=3000, stopCost=99999)
+    assert result["stops"] == []
+    assert result["scotties"] == 0
+
+
 def test_same_inputs_give_the_same_route(plan):
     first = plan(budget=7000)
     second = plan(budget=7000)

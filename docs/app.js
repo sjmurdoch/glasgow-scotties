@@ -52,6 +52,10 @@ function formatDistance(metres) {
   return metres < 1000 ? `${Math.round(metres)} m` : `${(metres / 1000).toFixed(1)} km`;
 }
 
+function countScotties(total) {
+  return `${total} Scottie${total === 1 ? '' : 's'}`;
+}
+
 function formatDuration(minutes) {
   const total = Math.round(minutes);
   const hours = Math.floor(total / 60);
@@ -185,6 +189,67 @@ function isRoundTrip() {
   return document.querySelector('input[name="shape"]:checked').value === 'loop';
 }
 
+function limitMode() {
+  return document.querySelector('input[name="limit"]:checked').value;
+}
+
+function readPace() {
+  return Math.min(8, Math.max(1, Number($('pace').value) || 4.5));
+}
+
+function readDwell() {
+  return Math.min(30, Math.max(0, Number($('dwell').value) || 0));
+}
+
+function readTimeMinutes() {
+  const hours = Math.max(0, Number($('time-hours').value) || 0);
+  const minutes = Math.max(0, Number($('time-minutes').value) || 0);
+  return Math.max(1, hours * 60 + minutes);
+}
+
+/**
+ * The budget to plan against, always in metres.
+ *
+ * A time limit becomes a distance by way of the walking pace, and the minutes
+ * spent at each stop become a per-stop charge in the same currency. That way
+ * the optimiser trades off "one more stop" against "further to walk" correctly
+ * -- which matters, because how much lingering time a route needs depends on
+ * how many stops it ends up choosing.
+ */
+function planBudget() {
+  if (limitMode() === 'distance') {
+    return { budget: readBudgetKm() * 1000, stopCost: 0 };
+  }
+  const metresPerMinute = (readPace() * 1000) / 60;
+  return {
+    budget: readTimeMinutes() * metresPerMinute,
+    stopCost: readDwell() * metresPerMinute,
+  };
+}
+
+/** Express a cost the way the user asked for it: as distance, or as time. */
+function describeCost(metres) {
+  if (limitMode() === 'distance') return formatDistance(metres);
+  return formatDuration(metres / ((readPace() * 1000) / 60));
+}
+
+function updateTimeOutputs() {
+  const minutes = readTimeMinutes();
+  $('time-output').textContent = formatDuration(minutes);
+  const km = (minutes * readPace()) / 60;
+  $('time-budget-hint').textContent =
+    `Up to about ${km.toFixed(1)} km of walking, less ${readDwell()} min at each stop you visit.`;
+}
+
+function applyLimitMode() {
+  const byTime = limitMode() === 'time';
+  $('distance-field').hidden = byTime;
+  $('time-field').hidden = !byTime;
+  // The pace drives the answer in time mode, so stop hiding it away.
+  if (byTime) $('pace-details').open = true;
+  updateTimeOutputs();
+}
+
 function setStart(lat, lon, label) {
   state.start = { lat, lon, label: label || `${lat.toFixed(5)}, ${lon.toFixed(5)}` };
   $('start-label').textContent = `Start point: ${state.start.label}`;
@@ -273,11 +338,12 @@ function nearestStopDistance() {
   if (!state.outbound) return null;
   const prizes = currentPrizes();
   const roundTrip = isRoundTrip();
+  const { stopCost } = planBudget();
 
   let best = null;
   state.trail.stops.forEach((stop, index) => {
     if (prizes[index] <= 0) return;
-    const distance = state.outbound[index] + (roundTrip ? state.inbound[index] : 0);
+    const distance = state.outbound[index] + (roundTrip ? state.inbound[index] : 0) + stopCost;
     if (!best || distance < best.distance) best = { distance, name: stop.name };
   });
   return best;
@@ -290,24 +356,28 @@ function renderItinerary(estimated) {
   $('no-route-yet').hidden = true;
 
   if (!state.result || state.result.stops.length === 0) {
+    const byTime = limitMode() === 'time';
     const nearest = nearestStopDistance();
     const suggestion = nearest
-      ? ` The shortest trip from here would be about ${formatDistance(nearest.distance)}, to ${nearest.name}.`
+      ? ` The shortest trip from here would take about ${describeCost(nearest.distance)}, to ${nearest.name}.`
       : '';
-    list.innerHTML = `<li class="empty">No Scotties are reachable within that distance.${suggestion}</li>`;
+    const limit = byTime ? formatDuration(readTimeMinutes()) : `${readBudgetKm().toFixed(1)} km`;
+    list.innerHTML = `<li class="empty">No Scotties are reachable within that ${
+      byTime ? 'time' : 'distance'
+    }.${suggestion}</li>`;
     $('summary').hidden = true;
     $('result-actions').hidden = true;
     setStatus(
-      `No route found within ${readBudgetKm().toFixed(1)} km. Try a longer walk or a starting point closer to the trail.`,
+      `No route found within ${limit}. Allow ${
+        byTime ? 'more time' : 'a longer walk'
+      }, or start closer to the trail.`,
       true,
     );
     return;
   }
 
-  const pace = Math.max(0.5, Number($('pace').value) || 4.5);
-  const dwell = Math.max(0, Number($('dwell').value) || 0);
   const stops = state.result.stops;
-  const minutes = (state.result.distance / 1000 / pace) * 60 + dwell * stops.length;
+  const minutes = (state.result.distance / 1000 / readPace()) * 60 + readDwell() * stops.length;
 
   $('stat-scotties').textContent = state.result.scotties;
   $('stat-distance').textContent = formatDistance(state.result.distance);
@@ -386,11 +456,16 @@ function renderItinerary(estimated) {
 
   if (estimated) {
     setStatus(
-      `Found ${state.result.scotties} Scotties. Routing service unavailable, so distances from your start point are estimated.`,
+      `Found ${countScotties(state.result.scotties)}. Routing service unavailable, so distances from your start point are estimated.`,
       true,
     );
+  } else if (limitMode() === 'time') {
+    setStatus(
+      `Found ${countScotties(state.result.scotties)} in ${formatDuration(minutes)} of your ` +
+        `${formatDuration(readTimeMinutes())}, walking ${formatDistance(state.result.distance)}.`,
+    );
   } else {
-    setStatus(`Found ${state.result.scotties} Scotties in ${formatDistance(state.result.distance)}.`);
+    setStatus(`Found ${countScotties(state.result.scotties)} in ${formatDistance(state.result.distance)}.`);
   }
 }
 
@@ -421,9 +496,15 @@ function permalink() {
   const params = new URLSearchParams({
     lat: state.start.lat.toFixed(5),
     lon: state.start.lon.toFixed(5),
-    km: readBudgetKm().toFixed(1),
     shape: isRoundTrip() ? 'loop' : 'oneway',
+    pace: readPace().toFixed(1),
+    dwell: String(readDwell()),
   });
+  if (limitMode() === 'time') {
+    params.set('mins', String(readTimeMinutes()));
+  } else {
+    params.set('km', readBudgetKm().toFixed(1));
+  }
   if (state.start.label && !state.start.label.includes(',')) params.set('from', state.start.label);
   return `${location.origin}${location.pathname}#${params}`;
 }
@@ -438,9 +519,18 @@ function applyPermalink() {
     setStart(DEFAULT_START.lat, DEFAULT_START.lon, DEFAULT_START.label);
   }
   if (params.get('km')) setBudgetKm(Number(params.get('km')));
+  if (params.get('pace')) $('pace').value = params.get('pace');
+  if (params.get('dwell')) $('dwell').value = params.get('dwell');
+  if (params.get('mins')) {
+    const minutes = Math.max(1, Number(params.get('mins')) || 0);
+    $('time-hours').value = String(Math.floor(minutes / 60));
+    $('time-minutes').value = String(minutes % 60);
+    document.querySelector('input[name="limit"][value="time"]').checked = true;
+  }
   if (params.get('shape') === 'oneway') {
     document.querySelector('input[name="shape"][value="oneway"]').checked = true;
   }
+  applyLimitMode();
   return params.has('lat');
 }
 
@@ -456,7 +546,7 @@ async function plan() {
     state.outbound = outbound;
     state.inbound = inbound;
     const prizes = currentPrizes();
-    const budget = readBudgetKm() * 1000;
+    const { budget, stopCost } = planBudget();
     const roundTrip = isRoundTrip();
 
     // Yield once so the browser paints the "working" message before the
@@ -469,6 +559,7 @@ async function plan() {
       startToStop: outbound,
       stopToStart: inbound,
       budget,
+      stopCost,
       roundTrip,
     });
 
@@ -541,8 +632,24 @@ function wireEvents() {
   for (const radio of document.querySelectorAll('input[name="shape"]')) {
     radio.addEventListener('change', markStale);
   }
-  $('pace').addEventListener('input', markStale);
-  $('dwell').addEventListener('input', markStale);
+  for (const radio of document.querySelectorAll('input[name="limit"]')) {
+    radio.addEventListener('change', () => {
+      applyLimitMode();
+      markStale();
+    });
+  }
+  for (const id of ['time-hours', 'time-minutes']) {
+    $(id).addEventListener('input', () => {
+      updateTimeOutputs();
+      markStale();
+    });
+  }
+  for (const id of ['pace', 'dwell']) {
+    $(id).addEventListener('input', () => {
+      updateTimeOutputs();
+      markStale();
+    });
+  }
 
   $('plan-button').addEventListener('click', plan);
 
@@ -660,6 +767,7 @@ async function init() {
   loadCollected();
   const fromLink = applyPermalink();
   setBudgetKm(readBudgetKm());
+  applyLimitMode();
   renderChecklist();
   drawStops();
   wireEvents();

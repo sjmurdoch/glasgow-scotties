@@ -29,6 +29,109 @@ def distance_km(page) -> float:
     return value / 1000 if text.endswith("m") and not text.endswith("km") else value
 
 
+def set_time(page, hours: int, minutes: int = 0) -> None:
+    page.check("input[name='limit'][value='time']")
+    page.fill("#time-hours", str(hours))
+    page.dispatch_event("#time-hours", "input")
+    page.fill("#time-minutes", str(minutes))
+    page.dispatch_event("#time-minutes", "input")
+
+
+def minutes_shown(page) -> int:
+    text = stat(page, "time")
+    hours = re.search(r"(\d+)h", text)
+    mins = re.search(r"(\d+)m", text)
+    return (int(hours.group(1)) * 60 if hours else 0) + (int(mins.group(1)) if mins else 0)
+
+
+def test_choosing_a_time_limit_swaps_the_controls(page):
+    expect(page.locator("#distance-field")).to_be_visible()
+    expect(page.locator("#time-field")).to_be_hidden()
+
+    page.check("input[name='limit'][value='time']")
+    expect(page.locator("#time-field")).to_be_visible()
+    expect(page.locator("#distance-field")).to_be_hidden()
+    # Pace decides the answer now, so it must not stay tucked away.
+    assert page.evaluate("() => document.getElementById('pace-details').open")
+
+
+@pytest.mark.parametrize("hours,minutes", [(1, 0), (2, 0), (3, 30)])
+def test_route_fits_within_the_time_available(page, hours, minutes):
+    set_time(page, hours, minutes)
+    plan(page)
+    assert minutes_shown(page) <= hours * 60 + minutes
+
+
+def test_time_estimate_accounts_for_time_spent_at_each_stop(page):
+    """The reported time must equal walking time plus dwell at every stop."""
+    set_time(page, 3)
+    plan(page)
+
+    pace = float(page.input_value("#pace"))
+    dwell = float(page.input_value("#dwell"))
+    km = float(re.findall(r"[\d.]+", stat(page, "distance"))[0])
+    stops = int(stat(page, "stops"))
+
+    expected = (km / pace) * 60 + dwell * stops
+    assert abs(minutes_shown(page) - expected) <= 1.5, (minutes_shown(page), expected)
+
+
+def test_longer_dwell_leaves_time_for_fewer_stops(page):
+    """Lingering longer at each stop must cost stops, not silently overrun."""
+    set_time(page, 2)
+    plan(page)
+    quick_stops = int(stat(page, "stops"))
+    assert minutes_shown(page) <= 120
+
+    page.fill("#dwell", "20")
+    page.dispatch_event("#dwell", "input")
+    plan(page)
+    assert minutes_shown(page) <= 120
+    assert int(stat(page, "stops")) < quick_stops
+
+
+def test_a_faster_walker_collects_more(page):
+    set_time(page, 2)
+    page.fill("#pace", "3")
+    page.dispatch_event("#pace", "input")
+    plan(page)
+    slow = int(stat(page, "scotties"))
+
+    page.fill("#pace", "6")
+    page.dispatch_event("#pace", "input")
+    plan(page)
+    assert int(stat(page, "scotties")) >= slow
+
+
+def test_more_time_finds_more_scotties(page):
+    set_time(page, 1)
+    plan(page)
+    fewer = int(stat(page, "scotties"))
+    set_time(page, 4)
+    plan(page)
+    assert int(stat(page, "scotties")) > fewer
+
+
+def test_impossible_time_limit_reports_in_minutes_not_kilometres(page):
+    set_time(page, 0, 5)
+    page.click("#plan-button")
+    expect(page.locator("#itinerary")).to_contain_text("within that time", timeout=15000)
+    expect(page.locator("#status")).to_contain_text("Allow more time")
+    expect(page.locator("#summary")).to_be_hidden()
+
+
+def test_time_permalink_round_trips(page, server):
+    page.goto(f"{server}/index.html#lat=55.86420&lon=-4.25180&mins=150&shape=loop&pace=5.0&dwell=4")
+    page.wait_for_selector("body[data-ready='true']")
+    expect(page.locator("#summary")).to_be_visible(timeout=20000)
+
+    assert page.is_checked("input[name='limit'][value='time']")
+    assert page.input_value("#time-hours") == "2"
+    assert page.input_value("#time-minutes") == "30"
+    assert page.input_value("#pace") == "5.0"
+    assert minutes_shown(page) <= 150
+
+
 def test_nothing_looks_like_a_result_before_planning(page):
     """The panel must not greet a first-time visitor with a route of zeroes."""
     expect(page.locator("#summary")).to_be_hidden()
