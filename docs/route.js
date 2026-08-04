@@ -1,0 +1,252 @@
+// Route optimisation for the Scottie trail.
+//
+// This is an orienteering problem: every stop carries a prize (the number of
+// Scotties standing there), each leg costs a walking distance, and we want the
+// most Scotties reachable without exceeding a distance budget. It is NP-hard,
+// so we use a randomised greedy construction (GRASP) followed by local search,
+// repeated from several starting points and keeping the best result.
+//
+// Fifty stops is small enough that a few hundred restarts finish in well under
+// a second, which in practice lands on or very near the true optimum.
+
+// Sentinels for the two virtual endpoints of a route.
+export const START = -1;
+export const END = -2;
+
+// Deterministic RNG so a given set of inputs always yields the same route --
+// it keeps tests meaningful and stops the answer flickering between clicks.
+function makeRandom(seed) {
+  let state = seed >>> 0 || 1;
+  return function random() {
+    state ^= state << 13;
+    state ^= state >>> 17;
+    state ^= state << 5;
+    state >>>= 0;
+    return state / 4294967296;
+  };
+}
+
+// A distance lookup that understands the virtual start and end nodes.
+function makeDistance({ matrix, startToStop, stopToStart, roundTrip }) {
+  return function distance(from, to) {
+    if (from === START) return to === END ? 0 : startToStop[to];
+    if (to === END) return roundTrip ? stopToStart[from] : 0;
+    return matrix[from][to];
+  };
+}
+
+function routeLength(sequence, distance) {
+  let total = 0;
+  let previous = START;
+  for (const stop of sequence) {
+    total += distance(previous, stop);
+    previous = stop;
+  }
+  return total + distance(previous, END);
+}
+
+function routePrize(sequence, prizes) {
+  let total = 0;
+  for (const stop of sequence) total += prizes[stop];
+  return total;
+}
+
+// Prefer more Scotties; break ties by the shorter walk.
+function isBetter(candidate, incumbent) {
+  if (!incumbent) return true;
+  if (candidate.scotties !== incumbent.scotties) {
+    return candidate.scotties > incumbent.scotties;
+  }
+  return candidate.distance < incumbent.distance - 1e-6;
+}
+
+// Greedily insert whichever stop gives the best Scotties-per-extra-metre,
+// choosing at random among the top few so that restarts explore differently.
+function construct({ sequence, used, candidates, prizes, distance, budget, random, greediness }) {
+  let length = routeLength(sequence, distance);
+
+  for (;;) {
+    const options = [];
+
+    for (const stop of candidates) {
+      if (used.has(stop)) continue;
+      for (let position = 0; position <= sequence.length; position += 1) {
+        const before = position === 0 ? START : sequence[position - 1];
+        const after = position === sequence.length ? END : sequence[position];
+        const delta = distance(before, stop) + distance(stop, after) - distance(before, after);
+        if (length + delta > budget) continue;
+        // A stop sharing a snapped point with its neighbour costs nothing to
+        // add, so floor the denominator rather than dividing by zero.
+        options.push({ stop, position, delta, score: prizes[stop] / Math.max(delta, 1) });
+      }
+    }
+
+    if (options.length === 0) return { sequence, length };
+
+    options.sort((a, b) => b.score - a.score);
+    const shortlist = Math.max(1, Math.ceil(options.length * greediness));
+    const chosen = options[Math.floor(random() * shortlist)];
+
+    sequence.splice(chosen.position, 0, chosen.stop);
+    used.add(chosen.stop);
+    length += chosen.delta;
+  }
+}
+
+// Shorten the walk without dropping any stop, freeing budget for more.
+// The matrix is asymmetric, so a reversed segment has to be re-measured
+// rather than compared edge by edge.
+function improve(sequence, distance) {
+  let length = routeLength(sequence, distance);
+  if (sequence.length < 3) return { sequence, length };
+
+  let improved = true;
+  while (improved) {
+    improved = false;
+
+    // 2-opt: reverse a segment.
+    for (let i = 0; i < sequence.length - 1 && !improved; i += 1) {
+      for (let j = i + 1; j < sequence.length && !improved; j += 1) {
+        const candidate = sequence.slice();
+        const segment = candidate.slice(i, j + 1);
+        segment.reverse();
+        candidate.splice(i, segment.length, ...segment);
+        const candidateLength = routeLength(candidate, distance);
+        if (candidateLength < length - 1e-6) {
+          sequence = candidate;
+          length = candidateLength;
+          improved = true;
+        }
+      }
+    }
+
+    // Or-opt: relocate a run of one to three stops elsewhere in the route.
+    for (let size = 1; size <= 3 && !improved; size += 1) {
+      for (let i = 0; i + size <= sequence.length && !improved; i += 1) {
+        const remainder = sequence.slice();
+        const segment = remainder.splice(i, size);
+        for (let position = 0; position <= remainder.length && !improved; position += 1) {
+          if (position === i) continue;
+          const candidate = remainder.slice();
+          candidate.splice(position, 0, ...segment);
+          const candidateLength = routeLength(candidate, distance);
+          if (candidateLength < length - 1e-6) {
+            sequence = candidate;
+            length = candidateLength;
+            improved = true;
+          }
+        }
+      }
+    }
+  }
+
+  return { sequence, length };
+}
+
+/**
+ * Plan the best route we can find within the distance budget.
+ *
+ * @param {object} options
+ * @param {number[][]} options.matrix     Stop-to-stop walking distances, metres.
+ * @param {number[]} options.prizes       Scotties collectable at each stop.
+ * @param {number[]} options.startToStop  Distance from the user's start to each stop.
+ * @param {number[]} options.stopToStart  Distance from each stop back to the start.
+ * @param {number} options.budget         Maximum total walking distance, metres.
+ * @param {boolean} [options.roundTrip]   Whether the walk must return to the start.
+ * @param {number[]} [options.skip]       Stop indices to leave out entirely.
+ * @param {number} [options.restarts]     Maximum randomised attempts to make.
+ * @param {number} [options.timeLimitMs]  Stop restarting once this long has passed.
+ * @param {number} [options.seed]         RNG seed, for reproducibility.
+ * @returns {{stops: number[], scotties: number, distance: number}}
+ */
+export function planRoute(options) {
+  const {
+    matrix,
+    prizes,
+    startToStop,
+    stopToStart,
+    budget,
+    roundTrip = true,
+    skip = [],
+    restarts = 200,
+    timeLimitMs = 800,
+    seed = 20260804,
+  } = options;
+
+  const distance = makeDistance({ matrix, startToStop, stopToStart, roundTrip });
+  const random = makeRandom(seed);
+  const excluded = new Set(skip);
+
+  // Drop stops with nothing to collect, and those that cannot be reached and
+  // left within the budget even on their own.
+  const candidates = [];
+  for (let stop = 0; stop < prizes.length; stop += 1) {
+    if (excluded.has(stop) || prizes[stop] <= 0) continue;
+    if (distance(START, stop) + distance(stop, END) <= budget) candidates.push(stop);
+  }
+
+  let best = { stops: [], scotties: 0, distance: 0 };
+  if (candidates.length === 0) return best;
+
+  // Long routes make each restart costly, so cap the total search time. The
+  // first, purely greedy attempt always runs, so there is always an answer.
+  const deadline = Date.now() + timeLimitMs;
+
+  for (let attempt = 0; attempt < restarts; attempt += 1) {
+    if (attempt > 0 && Date.now() > deadline) break;
+    // The first attempt is purely greedy; later ones widen the shortlist so
+    // the search escapes the greedy route's blind spots.
+    const greediness = attempt === 0 ? 0 : Math.min(0.5, 0.05 + (attempt % 10) * 0.05);
+
+    let { sequence } = construct({
+      sequence: [],
+      used: new Set(),
+      candidates,
+      prizes,
+      distance,
+      budget,
+      random,
+      greediness,
+    });
+
+    // Tighten the route, then spend whatever budget that freed up.
+    let length;
+    for (;;) {
+      ({ sequence, length } = improve(sequence, distance));
+      const before = sequence.length;
+      ({ sequence, length } = construct({
+        sequence,
+        used: new Set(sequence),
+        candidates,
+        prizes,
+        distance,
+        budget,
+        random,
+        greediness,
+      }));
+      if (sequence.length === before) break;
+    }
+
+    const candidateResult = {
+      stops: sequence,
+      scotties: routePrize(sequence, prizes),
+      distance: length,
+    };
+    if (isBetter(candidateResult, best)) best = candidateResult;
+  }
+
+  return best;
+}
+
+/**
+ * Recompute a route's totals, used to verify a plan independently of the
+ * search that produced it.
+ */
+export function measureRoute(sequence, options) {
+  const { matrix, prizes, startToStop, stopToStart, roundTrip = true } = options;
+  const distance = makeDistance({ matrix, startToStop, stopToStart, roundTrip });
+  return {
+    distance: routeLength(sequence, distance),
+    scotties: routePrize(sequence, prizes),
+  };
+}

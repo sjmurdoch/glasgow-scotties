@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Scottie Route Planner — Scotties in the City, Glasgow</title>
+<meta name="description" content="Plan the best walking route around the Scotties in the City art trail in Glasgow: pick a starting point and how far you want to walk, and see the most Scottie sculptures you can collect.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🐕</text></svg>">
+<link rel="stylesheet" href="vendor/leaflet/leaflet.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<header class="masthead">
+  <h1><span aria-hidden="true">🐕</span> Scottie Route Planner</h1>
+  <p>Find the most <a href="https://scottiesinthecity.co.uk/art-trail/" rel="noopener">Scotties in the City</a> sculptures you can collect on one walk.</p>
+</header>
+
+<main>
+  <section class="panel" aria-labelledby="plan-heading">
+    <h2 id="plan-heading">Plan your walk</h2>
+
+    <div class="field">
+      <label for="start-search">Start from</label>
+      <div class="row">
+        <input type="search" id="start-search" placeholder="Postcode, street or landmark" autocomplete="off">
+        <button type="button" id="search-button">Find</button>
+      </div>
+      <div class="row">
+        <button type="button" id="locate-button">Use my location</button>
+        <button type="button" id="pick-button" aria-pressed="false">Pick on map</button>
+      </div>
+      <p class="hint" id="start-label">Start point: George Square, Glasgow</p>
+    </div>
+
+    <div class="field">
+      <label for="distance">Maximum walking distance: <output id="distance-output">5.0 km</output></label>
+      <input type="range" id="distance" min="0.5" max="30" step="0.5" value="5">
+      <div class="row">
+        <input type="number" id="distance-exact" min="0.1" max="60" step="0.1" value="5" aria-label="Maximum walking distance in kilometres">
+        <span class="unit">km</span>
+      </div>
+    </div>
+
+    <fieldset class="field">
+      <legend>Route shape</legend>
+      <label class="check"><input type="radio" name="shape" value="loop" checked> Return to my start</label>
+      <label class="check"><input type="radio" name="shape" value="oneway"> Finish anywhere</label>
+    </fieldset>
+
+    <details class="field">
+      <summary>Walking pace</summary>
+      <div class="row">
+        <input type="number" id="pace" min="1" max="8" step="0.1" value="4.5" aria-label="Walking speed in kilometres per hour">
+        <span class="unit">km/h</span>
+      </div>
+      <div class="row">
+        <input type="number" id="dwell" min="0" max="30" step="1" value="3" aria-label="Minutes spent at each stop">
+        <span class="unit">min per stop</span>
+      </div>
+    </details>
+
+    <button type="button" id="plan-button" class="primary">Plan my route</button>
+    <p class="status" id="status" role="status" aria-live="polite"></p>
+  </section>
+
+  <section class="panel results" aria-labelledby="results-heading">
+    <h2 id="results-heading">Your route</h2>
+    <div class="summary" id="summary" hidden>
+      <div class="stat"><span class="stat-value" id="stat-scotties">0</span><span class="stat-label">Scotties</span></div>
+      <div class="stat"><span class="stat-value" id="stat-distance">0 km</span><span class="stat-label">walking</span></div>
+      <div class="stat"><span class="stat-value" id="stat-time">0h 0m</span><span class="stat-label">estimated</span></div>
+      <div class="stat"><span class="stat-value" id="stat-stops">0</span><span class="stat-label">stops</span></div>
+    </div>
+    <ol class="itinerary" id="itinerary"></ol>
+    <div class="actions" id="result-actions" hidden>
+      <button type="button" id="copy-link">Copy link to this route</button>
+      <a id="gmaps-link" href="#" target="_blank" rel="noopener">Open in Google Maps</a>
+    </div>
+  </section>
+
+  <div id="map" role="application" aria-label="Map of the Scottie trail and your planned route"></div>
+</main>
+
+<section class="panel collected" aria-labelledby="collected-heading">
+  <h2 id="collected-heading">Already collected</h2>
+  <p class="hint">Tick off the Scotties you have found and they will be left out of future routes. Saved in this browser only.</p>
+  <div class="row">
+    <button type="button" id="clear-collected">Clear all</button>
+    <span class="hint" id="collected-count"></span>
+  </div>
+  <div class="checklist" id="checklist"></div>
+</section>
+
+<footer>
+  <p>Sculpture locations from <a href="https://scottiesinthecity.co.uk/art-trail/" rel="noopener">scottiesinthecity.co.uk</a>. Walking distances from <a href="https://project-osrm.org/" rel="noopener">OSRM</a>; map tiles &copy; <a href="https://www.openstreetmap.org/copyright" rel="noopener">OpenStreetMap</a> contributors.</p>
+  <p>Scotties in the City is a public art trail in aid of <a href="https://www.maggies.org/" rel="noopener">Maggie's</a>. This planner is an unofficial fan-made tool.</p>
+</footer>
+
+<script src="vendor/leaflet/leaflet.js"></script>
+<script type="module" src="app.js"></script>
+</body>
+</html>

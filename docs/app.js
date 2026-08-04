@@ -1,0 +1,587 @@
+// Scottie Route Planner -- ties the trail data, the map, and the optimiser together.
+
+import { planRoute } from './route.js';
+
+const OSRM = 'https://router.project-osrm.org';
+const NOMINATIM = 'https://nominatim.openstreetmap.org/search';
+const STORAGE_KEY = 'glasgow-scotties.collected';
+
+// Measured median ratio of real walking distance to straight-line distance
+// across the trail, used only when OSRM cannot be reached.
+const DETOUR_FACTOR = 1.45;
+
+const DEFAULT_START = { lat: 55.8609, lon: -4.2504, label: 'George Square, Glasgow' };
+
+const $ = (id) => document.getElementById(id);
+
+const state = {
+  trail: null,
+  start: { ...DEFAULT_START },
+  collected: new Set(),
+  picking: false,
+  ignoreHashChange: false,
+  result: null,
+  legs: null,
+};
+
+const map = L.map('map', { scrollWheelZoom: true });
+const stopLayer = L.layerGroup().addTo(map);
+const routeLayer = L.layerGroup().addTo(map);
+let startMarker = null;
+
+L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+  maxZoom: 19,
+  attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+}).addTo(map);
+map.setView([55.8642, -4.2518], 12);
+
+// ---------------------------------------------------------------- utilities
+
+function haversine(a, b) {
+  const radius = 6371000;
+  const toRad = (deg) => (deg * Math.PI) / 180;
+  const dLat = toRad(b.lat - a.lat);
+  const dLon = toRad(b.lon - a.lon);
+  const h =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(toRad(a.lat)) * Math.cos(toRad(b.lat)) * Math.sin(dLon / 2) ** 2;
+  return 2 * radius * Math.asin(Math.sqrt(h));
+}
+
+function formatDistance(metres) {
+  return metres < 1000 ? `${Math.round(metres)} m` : `${(metres / 1000).toFixed(1)} km`;
+}
+
+function formatDuration(minutes) {
+  const total = Math.round(minutes);
+  const hours = Math.floor(total / 60);
+  return hours ? `${hours}h ${total % 60}m` : `${total}m`;
+}
+
+function setStatus(message, isError = false) {
+  const element = $('status');
+  element.textContent = message;
+  element.classList.toggle('error', isError);
+}
+
+// ------------------------------------------------------------- trail data
+
+async function loadTrail() {
+  const response = await fetch('data/trail.json');
+  if (!response.ok) throw new Error(`Could not load trail data (${response.status})`);
+  state.trail = await response.json();
+
+  state.trail.byId = new Map(state.trail.scotties.map((s) => [s.id, s]));
+  for (const stop of state.trail.stops) {
+    stop.latlng = [stop.lat, stop.lon];
+  }
+}
+
+/** Scotties still to collect at each stop. */
+function currentPrizes() {
+  return state.trail.stops.map(
+    (stop) => stop.scotties.filter((id) => !state.collected.has(id)).length,
+  );
+}
+
+// ------------------------------------------------------------- persistence
+
+function loadCollected() {
+  try {
+    const stored = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
+    if (Array.isArray(stored)) state.collected = new Set(stored);
+  } catch {
+    state.collected = new Set();
+  }
+}
+
+function saveCollected() {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify([...state.collected]));
+  } catch {
+    // A full or blocked local store only costs us the memory of past finds.
+  }
+}
+
+// -------------------------------------------------------------- distances
+
+/**
+ * Walking distances between the start point and every stop.
+ *
+ * Stop-to-stop distances are precomputed and shipped with the site, but the
+ * start point is wherever the user happens to be, so this one row and column
+ * has to be looked up live. If the router is unreachable we fall back to
+ * straight-line distance inflated by the trail's median detour factor, which
+ * is rough but keeps the planner usable offline.
+ */
+async function startDistances() {
+  const stops = state.trail.stops;
+  const coords = [state.start, ...stops].map((p) => `${p.lon},${p.lat}`).join(';');
+  const url = `${OSRM}/table/v1/foot/${coords}?annotations=distance`;
+
+  try {
+    const response = await fetch(url);
+    if (!response.ok) throw new Error(`router returned ${response.status}`);
+    const payload = await response.json();
+    if (payload.code !== 'Ok') throw new Error(payload.code);
+
+    const outbound = payload.distances[0].slice(1);
+    const inbound = payload.distances.slice(1).map((row) => row[0]);
+    if (outbound.some((d) => d === null) || inbound.some((d) => d === null)) {
+      throw new Error('router could not reach every stop');
+    }
+    return { outbound, inbound, estimated: false };
+  } catch (error) {
+    const straight = stops.map((stop) => haversine(state.start, stop) * DETOUR_FACTOR);
+    return { outbound: straight, inbound: straight.slice(), estimated: true, error };
+  }
+}
+
+/** Real street geometry for the planned route, for drawing on the map. */
+async function routeGeometry(points) {
+  const coords = points.map((p) => `${p.lon},${p.lat}`).join(';');
+  const url = `${OSRM}/route/v1/foot/${coords}?overview=full&geometries=geojson`;
+  try {
+    const response = await fetch(url);
+    if (!response.ok) return null;
+    const payload = await response.json();
+    if (payload.code !== 'Ok' || !payload.routes?.length) return null;
+    return payload.routes[0].geometry.coordinates.map(([lon, lat]) => [lat, lon]);
+  } catch {
+    return null;
+  }
+}
+
+// ------------------------------------------------------------------ inputs
+
+function readBudgetKm() {
+  return Math.max(0.1, Number($('distance-exact').value) || 0);
+}
+
+function setBudgetKm(km, source) {
+  const clamped = Math.min(60, Math.max(0.1, km));
+  if (source !== 'range') $('distance').value = Math.min(30, Math.max(0.5, clamped));
+  if (source !== 'number') $('distance-exact').value = clamped.toFixed(1);
+  $('distance-output').textContent = `${clamped.toFixed(1)} km`;
+}
+
+function isRoundTrip() {
+  return document.querySelector('input[name="shape"]:checked').value === 'loop';
+}
+
+function setStart(lat, lon, label) {
+  state.start = { lat, lon, label: label || `${lat.toFixed(5)}, ${lon.toFixed(5)}` };
+  $('start-label').textContent = `Start point: ${state.start.label}`;
+
+  const position = [lat, lon];
+  if (startMarker) {
+    startMarker.setLatLng(position);
+  } else {
+    startMarker = L.marker(position, {
+      icon: L.divIcon({
+        className: '',
+        html: '<div class="pin start" title="Start">▲</div>',
+        iconSize: [26, 26],
+        iconAnchor: [13, 13],
+      }),
+      zIndexOffset: 1000,
+    }).addTo(map);
+  }
+  startMarker.bindPopup(`<h3>Start</h3>${state.start.label}`);
+}
+
+// ------------------------------------------------------------------ render
+
+function drawStops() {
+  stopLayer.clearLayers();
+  const prizes = currentPrizes();
+  const onRoute = new Set(state.result ? state.result.stops : []);
+
+  state.trail.stops.forEach((stop, index) => {
+    const remaining = prizes[index];
+    const classes = ['pin'];
+    if (onRoute.has(index)) classes.push('on-route');
+    const order = state.result ? state.result.stops.indexOf(index) : -1;
+    const badge = order >= 0 ? order + 1 : remaining || '✓';
+
+    const names = stop.scotties
+      .map((id) => {
+        const scottie = state.trail.byId.get(id);
+        const done = state.collected.has(id);
+        return `<li${done ? ' style="opacity:.5"' : ''}><a href="${scottie.url}" target="_blank" rel="noopener">${scottie.name}</a>${done ? ' ✓' : ''}</li>`;
+      })
+      .join('');
+
+    L.marker(stop.latlng, {
+      icon: L.divIcon({
+        className: '',
+        html: `<div class="${classes.join(' ')}">${badge}</div>`,
+        iconSize: [26, 26],
+        iconAnchor: [13, 13],
+      }),
+    })
+      .bindPopup(
+        `<h3>${stop.name}</h3>${remaining} of ${stop.count} still to collect<ul>${names}</ul>`,
+      )
+      .addTo(stopLayer);
+  });
+}
+
+async function drawRoute() {
+  routeLayer.clearLayers();
+  if (!state.result || state.result.stops.length === 0) return;
+
+  const points = [state.start, ...state.result.stops.map((i) => state.trail.stops[i])];
+  if (isRoundTrip()) points.push(state.start);
+
+  const line = await routeGeometry(points);
+  const latlngs = line || points.map((p) => [p.lat, p.lon]);
+
+  L.polyline(latlngs, {
+    color: '#2b6c4f',
+    weight: 5,
+    opacity: 0.75,
+    dashArray: line ? null : '7 7',
+  }).addTo(routeLayer);
+
+  map.fitBounds(L.latLngBounds(latlngs).pad(0.12));
+}
+
+function renderItinerary(estimated) {
+  const list = $('itinerary');
+  list.innerHTML = '';
+
+  if (!state.result || state.result.stops.length === 0) {
+    list.innerHTML =
+      '<li class="empty">No Scotties are reachable within that distance. Try a longer walk or a different starting point.</li>';
+    $('summary').hidden = true;
+    $('result-actions').hidden = true;
+    return;
+  }
+
+  const pace = Math.max(0.5, Number($('pace').value) || 4.5);
+  const dwell = Math.max(0, Number($('dwell').value) || 0);
+  const stops = state.result.stops;
+  const minutes = (state.result.distance / 1000 / pace) * 60 + dwell * stops.length;
+
+  $('stat-scotties').textContent = state.result.scotties;
+  $('stat-distance').textContent = formatDistance(state.result.distance);
+  $('stat-time').textContent = formatDuration(minutes);
+  $('stat-stops').textContent = stops.length;
+  $('summary').hidden = false;
+
+  stops.forEach((stopIndex, order) => {
+    const stop = state.trail.stops[stopIndex];
+    const remaining = stop.scotties.filter((id) => !state.collected.has(id));
+    const leg = state.legs ? state.legs[order] : null;
+
+    const item = document.createElement('li');
+    const names = remaining
+      .map((id) => {
+        const scottie = state.trail.byId.get(id);
+        return `<li><a href="${scottie.url}" target="_blank" rel="noopener">${scottie.name}</a></li>`;
+      })
+      .join('');
+
+    item.innerHTML = `
+      <span class="step-number">${order + 1}</span>
+      <div class="step-body">
+        <div class="step-name">${stop.name}</div>
+        <div class="step-meta">${remaining.length} Scottie${remaining.length === 1 ? '' : 's'}${
+          leg !== null ? ` &middot; ${formatDistance(leg)} from previous` : ''
+        }</div>
+        <ul class="step-scotties">${names}</ul>
+      </div>`;
+    list.appendChild(item);
+  });
+
+  if (isRoundTrip() && state.legs) {
+    const item = document.createElement('li');
+    item.innerHTML = `
+      <span class="step-number">⌂</span>
+      <div class="step-body">
+        <div class="step-name">Back to your start</div>
+        <div class="step-meta">${formatDistance(state.legs[state.legs.length - 1])}</div>
+      </div>`;
+    list.appendChild(item);
+  }
+
+  $('result-actions').hidden = false;
+  updateLinks();
+
+  if (estimated) {
+    setStatus(
+      `Found ${state.result.scotties} Scotties. Routing service unavailable, so distances from your start point are estimated.`,
+      true,
+    );
+  } else {
+    setStatus(`Found ${state.result.scotties} Scotties in ${formatDistance(state.result.distance)}.`);
+  }
+}
+
+function updateLinks() {
+  const stops = state.result.stops.map((i) => state.trail.stops[i]);
+  const origin = `${state.start.lat},${state.start.lon}`;
+  const destination = isRoundTrip()
+    ? origin
+    : `${stops[stops.length - 1].lat},${stops[stops.length - 1].lon}`;
+  const middle = isRoundTrip() ? stops : stops.slice(0, -1);
+
+  // Google Maps' URL API accepts at most nine intermediate waypoints.
+  const waypoints = middle.slice(0, 9);
+  const link = $('gmaps-link');
+  link.href =
+    `https://www.google.com/maps/dir/?api=1&travelmode=walking` +
+    `&origin=${origin}&destination=${destination}` +
+    (waypoints.length
+      ? `&waypoints=${waypoints.map((s) => `${s.lat},${s.lon}`).join('|')}`
+      : '');
+  link.textContent =
+    middle.length > 9
+      ? `Open first ${waypoints.length} stops in Google Maps`
+      : 'Open in Google Maps';
+}
+
+function permalink() {
+  const params = new URLSearchParams({
+    lat: state.start.lat.toFixed(5),
+    lon: state.start.lon.toFixed(5),
+    km: readBudgetKm().toFixed(1),
+    shape: isRoundTrip() ? 'loop' : 'oneway',
+  });
+  if (state.start.label && !state.start.label.includes(',')) params.set('from', state.start.label);
+  return `${location.origin}${location.pathname}#${params}`;
+}
+
+function applyPermalink() {
+  const params = new URLSearchParams(location.hash.slice(1));
+  const lat = Number(params.get('lat'));
+  const lon = Number(params.get('lon'));
+  if (Number.isFinite(lat) && Number.isFinite(lon) && (lat || lon)) {
+    setStart(lat, lon, params.get('from') || undefined);
+  } else {
+    setStart(DEFAULT_START.lat, DEFAULT_START.lon, DEFAULT_START.label);
+  }
+  if (params.get('km')) setBudgetKm(Number(params.get('km')));
+  if (params.get('shape') === 'oneway') {
+    document.querySelector('input[name="shape"][value="oneway"]').checked = true;
+  }
+  return params.has('lat');
+}
+
+// ------------------------------------------------------------------- plan
+
+async function plan() {
+  const button = $('plan-button');
+  button.disabled = true;
+  setStatus('Working out the best route…');
+
+  try {
+    const { outbound, inbound, estimated } = await startDistances();
+    const prizes = currentPrizes();
+    const budget = readBudgetKm() * 1000;
+    const roundTrip = isRoundTrip();
+
+    // Yield once so the browser paints the "working" message before the
+    // search takes over the main thread.
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    state.result = planRoute({
+      matrix: state.trail.matrix,
+      prizes,
+      startToStop: outbound,
+      stopToStart: inbound,
+      budget,
+      roundTrip,
+    });
+
+    // Per-leg distances, recomputed from the same numbers the plan used.
+    const legs = [];
+    let previous = null;
+    for (const stopIndex of state.result.stops) {
+      legs.push(previous === null ? outbound[stopIndex] : state.trail.matrix[previous][stopIndex]);
+      previous = stopIndex;
+    }
+    if (roundTrip && previous !== null) legs.push(inbound[previous]);
+    state.legs = legs;
+
+    renderItinerary(estimated);
+    drawStops();
+    await drawRoute();
+  } catch (error) {
+    console.error(error);
+    setStatus(`Could not plan a route: ${error.message}`, true);
+  } finally {
+    button.disabled = false;
+  }
+}
+
+// --------------------------------------------------------------- checklist
+
+function renderChecklist() {
+  const container = $('checklist');
+  container.innerHTML = '';
+
+  for (const scottie of state.trail.scotties) {
+    const label = document.createElement('label');
+    const input = document.createElement('input');
+    input.type = 'checkbox';
+    input.checked = state.collected.has(scottie.id);
+    input.addEventListener('change', () => {
+      if (input.checked) state.collected.add(scottie.id);
+      else state.collected.delete(scottie.id);
+      saveCollected();
+      updateCollectedCount();
+      drawStops();
+    });
+    label.append(input, ` ${scottie.name} `);
+    const place = document.createElement('span');
+    place.className = 'place';
+    place.textContent = `— ${scottie.location}`;
+    label.append(place);
+    container.appendChild(label);
+  }
+  updateCollectedCount();
+}
+
+function updateCollectedCount() {
+  const total = state.trail.scotties.length;
+  $('collected-count').textContent = `${state.collected.size} of ${total} collected`;
+}
+
+// ------------------------------------------------------------------ events
+
+function wireEvents() {
+  $('distance').addEventListener('input', (event) =>
+    setBudgetKm(Number(event.target.value), 'range'),
+  );
+  $('distance-exact').addEventListener('input', (event) =>
+    setBudgetKm(Number(event.target.value), 'number'),
+  );
+
+  $('plan-button').addEventListener('click', plan);
+
+  $('locate-button').addEventListener('click', () => {
+    if (!navigator.geolocation) {
+      setStatus('This browser cannot share your location.', true);
+      return;
+    }
+    setStatus('Finding your location…');
+    navigator.geolocation.getCurrentPosition(
+      (position) => {
+        setStart(position.coords.latitude, position.coords.longitude, 'my location');
+        map.setView([position.coords.latitude, position.coords.longitude], 14);
+        setStatus('Location found.');
+      },
+      (error) => setStatus(`Could not get your location: ${error.message}`, true),
+      { enableHighAccuracy: true, timeout: 10000 },
+    );
+  });
+
+  $('pick-button').addEventListener('click', (event) => {
+    state.picking = !state.picking;
+    event.target.setAttribute('aria-pressed', String(state.picking));
+    setStatus(state.picking ? 'Click the map to set your starting point.' : '');
+  });
+
+  map.on('click', (event) => {
+    if (!state.picking) return;
+    setStart(event.latlng.lat, event.latlng.lng);
+    state.picking = false;
+    $('pick-button').setAttribute('aria-pressed', 'false');
+    setStatus('Starting point set.');
+  });
+
+  const search = async () => {
+    const query = $('start-search').value.trim();
+    if (!query) return;
+    setStatus('Searching…');
+    try {
+      const params = new URLSearchParams({
+        q: query,
+        format: 'json',
+        limit: '1',
+        countrycodes: 'gb',
+        viewbox: '-4.75,56.05,-4.00,55.70',
+      });
+      const response = await fetch(`${NOMINATIM}?${params}`);
+      const results = await response.json();
+      if (!results.length) {
+        setStatus('No match found. Try a postcode or a nearby landmark.', true);
+        return;
+      }
+      const hit = results[0];
+      setStart(Number(hit.lat), Number(hit.lon), hit.display_name.split(',').slice(0, 2).join(','));
+      map.setView([Number(hit.lat), Number(hit.lon)], 14);
+      setStatus('Starting point set.');
+    } catch (error) {
+      setStatus(`Search failed: ${error.message}`, true);
+    }
+  };
+
+  $('search-button').addEventListener('click', search);
+  $('start-search').addEventListener('keydown', (event) => {
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      search();
+    }
+  });
+
+  // Following a link, or going back, should re-plan rather than silently
+  // leaving the old route on screen.
+  window.addEventListener('hashchange', () => {
+    if (state.ignoreHashChange) {
+      state.ignoreHashChange = false;
+      return;
+    }
+    if (applyPermalink()) plan();
+  });
+
+  $('copy-link').addEventListener('click', async () => {
+    const url = permalink();
+    const fragment = url.split('#')[1];
+    if (location.hash.slice(1) !== fragment) {
+      // We are only recording the current state, so do not re-plan on it.
+      state.ignoreHashChange = true;
+      location.hash = fragment;
+    }
+    try {
+      await navigator.clipboard.writeText(url);
+      setStatus('Link copied.');
+    } catch {
+      setStatus(`Link: ${url}`);
+    }
+  });
+
+  $('clear-collected').addEventListener('click', () => {
+    state.collected.clear();
+    saveCollected();
+    renderChecklist();
+    drawStops();
+  });
+}
+
+// -------------------------------------------------------------------- boot
+
+async function init() {
+  try {
+    await loadTrail();
+  } catch (error) {
+    setStatus(error.message, true);
+    return;
+  }
+
+  loadCollected();
+  const fromLink = applyPermalink();
+  setBudgetKm(readBudgetKm());
+  renderChecklist();
+  drawStops();
+  wireEvents();
+
+  map.fitBounds(L.latLngBounds(state.trail.stops.map((s) => s.latlng)).pad(0.05));
+  document.body.dataset.ready = 'true';
+
+  if (fromLink) plan();
+}
+
+init();
