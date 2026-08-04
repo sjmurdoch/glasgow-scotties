@@ -174,12 +174,17 @@ async function routeGeometry(points) {
 
 // ------------------------------------------------------------------ inputs
 
+const MIN_KM = 0.1;
+const MAX_KM = 60;
+
+// Clamped the same way the label is, so what the planner uses and what the
+// user is told can never drift apart.
 function readBudgetKm() {
-  return Math.max(0.1, Number($('distance-exact').value) || 0);
+  return Math.min(MAX_KM, Math.max(MIN_KM, Number($('distance-exact').value) || 0));
 }
 
 function setBudgetKm(km, source) {
-  const clamped = Math.min(60, Math.max(0.1, km));
+  const clamped = Math.min(MAX_KM, Math.max(MIN_KM, km));
   if (source !== 'range') $('distance').value = Math.min(30, Math.max(0.5, clamped));
   if (source !== 'number') $('distance-exact').value = clamped.toFixed(1);
   $('distance-output').textContent = `${clamped.toFixed(1)} km`;
@@ -204,7 +209,7 @@ function readDwell() {
 function readTimeMinutes() {
   const hours = Math.max(0, Number($('time-hours').value) || 0);
   const minutes = Math.max(0, Number($('time-minutes').value) || 0);
-  return Math.max(1, hours * 60 + minutes);
+  return Math.min(24 * 60, Math.max(1, hours * 60 + minutes));
 }
 
 /**
@@ -266,7 +271,10 @@ function setStart(lat, lon, label) {
         iconAnchor: [13, 13],
       }),
       zIndexOffset: 1000,
+      title: 'Your starting point',
+      alt: 'Your starting point',
     }).addTo(map);
+    startMarker.getElement()?.setAttribute('aria-label', 'Your starting point');
   }
   startMarker.bindPopup(`<h3>Start</h3>${state.start.label}`);
   markStale();
@@ -294,7 +302,7 @@ function drawStops() {
       })
       .join('');
 
-    L.marker(stop.latlng, {
+    const marker = L.marker(stop.latlng, {
       icon: L.divIcon({
         className: '',
         html: `<div class="${classes.join(' ')}">${badge}</div>`,
@@ -306,6 +314,18 @@ function drawStops() {
         `<h3>${stop.name}</h3>${remaining} of ${stop.count} still to collect<ul>${names}</ul>`,
       )
       .addTo(stopLayer);
+
+    // Leaflet makes every marker a tab stop. Without this a keyboard or
+    // screen reader user meets fifty pins announced only as bare numbers.
+    const element = marker.getElement();
+    if (element) {
+      const position = order >= 0 ? `stop ${order + 1} on your route, ` : '';
+      element.setAttribute(
+        'aria-label',
+        `${stop.name}: ${position}${remaining} of ${stop.count} still to collect`,
+      );
+      element.setAttribute('role', 'button');
+    }
   });
 }
 
@@ -356,6 +376,17 @@ function renderItinerary(estimated) {
   $('no-route-yet').hidden = true;
 
   if (!state.result || state.result.stops.length === 0) {
+    // Having found every Scottie is a finished trail, not a failed search.
+    const left = currentPrizes().reduce((total, prize) => total + prize, 0);
+    if (left === 0) {
+      const all = state.trail.scotties.length;
+      list.innerHTML = `<li class="empty">You have collected all ${all} Scotties. The trail is complete — well done.</li>`;
+      $('summary').hidden = true;
+      $('result-actions').hidden = true;
+      setStatus(`All ${all} Scotties collected. Nothing left to plan.`);
+      return;
+    }
+
     const byTime = limitMode() === 'time';
     const nearest = nearestStopDistance();
     const suggestion = nearest
@@ -629,6 +660,21 @@ function wireEvents() {
     setBudgetKm(Number(event.target.value), 'number');
     markStale();
   });
+  // Once typing stops, rewrite an out-of-range figure to the value actually used.
+  $('distance-exact').addEventListener('change', () => setBudgetKm(readBudgetKm()));
+  // Clamp each box against its own limits only. Rewriting the neighbouring
+  // box would shift it under the user as they tab between the two.
+  for (const id of ['time-hours', 'time-minutes']) {
+    $(id).addEventListener('change', () => {
+      const field = $(id);
+      const value = Math.round(Number(field.value) || 0);
+      field.value = String(
+        Math.min(Number(field.max), Math.max(Number(field.min), value)),
+      );
+      updateTimeOutputs();
+    });
+  }
+
   for (const radio of document.querySelectorAll('input[name="shape"]')) {
     radio.addEventListener('change', markStale);
   }
@@ -665,7 +711,12 @@ function wireEvents() {
         map.setView([position.coords.latitude, position.coords.longitude], 14);
         setStatus('Location found.');
       },
-      (error) => setStatus(`Could not get your location: ${error.message}`, true),
+      // A refused or failed lookup is a dead end unless we name the way out.
+      (error) =>
+        setStatus(
+          `Could not get your location (${error.message}). Search for a postcode or landmark above, or choose Pick on map instead.`,
+          true,
+        ),
       { enableHighAccuracy: true, timeout: 10000 },
     );
   });

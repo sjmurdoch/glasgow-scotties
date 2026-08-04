@@ -29,6 +29,121 @@ def distance_km(page) -> float:
     return value / 1000 if text.endswith("m") and not text.endswith("km") else value
 
 
+CONTRAST_JS = """
+(sel) => {
+  const lum = (c) => { const [r,g,b]=c.map(v=>{v/=255; return v<=0.03928? v/12.92 : Math.pow((v+0.055)/1.055,2.4);});
+    return 0.2126*r+0.7152*g+0.0722*b; };
+  const parse = (s) => (s.match(/\\d+(\\.\\d+)?/g)||[0,0,0]).slice(0,3).map(Number);
+  const bgOf = (el) => { let e=el; while(e){ const bg=getComputedStyle(e).backgroundColor;
+      if(bg && !bg.includes('rgba(0, 0, 0, 0)')) return bg; e=e.parentElement; } return 'rgb(255,255,255)'; };
+  const el=document.querySelector(sel); const cs=getComputedStyle(el);
+  const l1=lum(parse(cs.color)), l2=lum(parse(bgOf(el)));
+  const [hi,lo]=l1>l2?[l1,l2]:[l2,l1];
+  return (hi+0.05)/(lo+0.05);
+}
+"""
+
+
+def test_map_pins_have_meaningful_names_for_screen_readers(page):
+    """Leaflet makes every pin a tab stop; bare numbers tell a user nothing."""
+    labels = page.evaluate(
+        """() => [...document.querySelectorAll('#map .leaflet-marker-icon')]
+             .map(e => e.getAttribute('aria-label'))"""
+    )
+    assert labels, "expected map markers"
+    assert all(label for label in labels), "every pin needs an accessible name"
+    assert any("still to collect" in label for label in labels)
+    assert any("Your starting point" == label for label in labels)
+
+
+def test_a_skip_link_bypasses_the_map(page):
+    link = page.locator(".skip-link")
+    assert link.get_attribute("href") == "#collected-heading"
+    # Off-screen until focused, then visible.
+    assert link.bounding_box()["x"] < 0
+    page.keyboard.press("Tab")
+    assert page.evaluate("() => document.activeElement.classList.contains('skip-link')")
+    assert link.bounding_box()["x"] >= 0
+
+
+def test_route_pins_differ_by_shape_not_only_colour(page):
+    set_budget(page, 6)
+    plan(page)
+    shapes = page.evaluate(
+        """() => {
+          const on = document.querySelector('#map .pin.on-route');
+          const off = document.querySelector('#map .pin:not(.on-route):not(.start)');
+          const g = e => getComputedStyle(e).borderRadius;
+          return [g(on), g(off)];
+        }"""
+    )
+    assert shapes[0] != shapes[1], f"route and off-route pins share a shape: {shapes}"
+
+
+@pytest.mark.parametrize("selector", ["button.primary", ".masthead p", ".hint", ".stat-label"])
+def test_dark_mode_text_meets_contrast(browser, server, selector):
+    context = browser.new_context(viewport={"width": 1400, "height": 950}, color_scheme="dark")
+    page = context.new_page()
+    page.goto(f"{server}/index.html")
+    page.wait_for_selector("body[data-ready='true']")
+    try:
+        ratio = page.evaluate(CONTRAST_JS, selector)
+        assert ratio >= 4.5, f"{selector} contrast {ratio:.2f} in dark mode"
+    finally:
+        context.close()
+
+
+def test_touch_targets_are_not_browser_default_size(page):
+    sizes = page.evaluate(
+        """() => [...document.querySelectorAll("input[type=checkbox], input[type=radio]")]
+             .map(e => { const r = e.getBoundingClientRect(); return Math.min(r.width, r.height); })"""
+    )
+    assert sizes and min(sizes) >= 18, f"smallest control {min(sizes)}px"
+
+
+def test_finishing_the_trail_congratulates_rather_than_reporting_failure(page, trail_data):
+    page.evaluate(
+        """(ids) => localStorage.setItem('glasgow-scotties.collected', JSON.stringify(ids))""",
+        [s["id"] for s in trail_data["scotties"]],
+    )
+    page.reload()
+    page.wait_for_selector("body[data-ready='true']")
+    set_budget(page, 10)
+    page.click("#plan-button")
+
+    expect(page.locator("#itinerary")).to_contain_text("collected all", timeout=15000)
+    expect(page.locator("#itinerary")).to_contain_text("well done")
+    expect(page.locator("#status")).to_contain_text("Nothing left to plan")
+    # Not framed as an error, and not telling them to walk further.
+    expect(page.locator("#status")).not_to_have_class(re.compile("error"))
+    expect(page.locator("#status")).not_to_contain_text("longer walk")
+
+
+def test_an_out_of_range_distance_shows_the_value_actually_used(page):
+    page.fill("#distance-exact", "999999")
+    page.dispatch_event("#distance-exact", "input")
+    page.dispatch_event("#distance-exact", "change")
+    assert page.input_value("#distance-exact") == "60.0"
+    expect(page.locator("#distance-output")).to_have_text("60.0 km")
+
+
+def test_an_absurd_time_is_normalised(page):
+    page.check("input[name='limit'][value='time']")
+    page.fill("#time-hours", "99")
+    page.dispatch_event("#time-hours", "input")
+    page.dispatch_event("#time-hours", "change")
+    assert page.input_value("#time-hours") == "24"
+    expect(page.locator("#time-output")).to_have_text("24h 0m")
+
+
+def test_denied_location_names_the_other_ways_to_set_a_start(page):
+    """A refused permission is a dead end unless the way out is spelled out."""
+    page.click("#locate-button")
+    expect(page.locator("#status")).to_contain_text("Could not get your location", timeout=15000)
+    expect(page.locator("#status")).to_contain_text("postcode")
+    expect(page.locator("#status")).to_contain_text("Pick on map")
+
+
 def set_time(page, hours: int, minutes: int = 0) -> None:
     page.check("input[name='limit'][value='time']")
     page.fill("#time-hours", str(hours))

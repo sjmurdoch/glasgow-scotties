@@ -11,6 +11,8 @@
 </head>
 <body>
 
+<a class="skip-link" href="#collected-heading">Skip the map and go to the checklist</a>
+
 <header class="masthead">
   <h1><span aria-hidden="true">🐕</span> Scottie Route Planner</h1>
   <p>Find the most <a href="https://scottiesinthecity.co.uk/art-trail/" rel="noopener">Scotties in the City</a> sculptures you can collect on one walk.</p>
@@ -51,7 +53,7 @@
     <div class="field" id="time-field" hidden>
       <label for="time-hours">Time available: <output id="time-output">2h 0m</output></label>
       <div class="row">
-        <input type="number" id="time-hours" min="0" max="12" step="1" value="2" aria-label="Hours available">
+        <input type="number" id="time-hours" min="0" max="24" step="1" value="2" aria-label="Hours available">
         <span class="unit">hours</span>
         <input type="number" id="time-minutes" min="0" max="59" step="5" value="0" aria-label="Minutes available">
         <span class="unit">min</span>
@@ -103,8 +105,8 @@
     <div id="map" role="application" aria-label="Map of the Scottie trail and your planned route"></div>
     <ul class="legend">
       <li><span class="pin start" aria-hidden="true">▲</span> Your starting point</li>
-      <li><span class="pin on-route" aria-hidden="true">3</span> On your route, in walking order</li>
-      <li><span class="pin" aria-hidden="true">4</span> Not on this route — number of Scotties waiting there</li>
+      <li><span class="pin on-route" aria-hidden="true">3</span> On your route (square), in walking order</li>
+      <li><span class="pin" aria-hidden="true">4</span> Not on this route (round) — Scotties waiting there</li>
       <li><span class="pin" aria-hidden="true">✓</span> You have collected them all here</li>
     </ul>
   </div>

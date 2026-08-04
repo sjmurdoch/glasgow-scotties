@@ -6,6 +6,9 @@
   --wash: #f4f6f9;
   --accent: #2b6c4f;
   --accent-dark: #1f5039;
+  --masthead-bg: #2b6c4f;
+  --primary-bg: #2b6c4f;
+  --primary-ink: #ffffff;
   --thistle: #7b4b8a;
   --radius: 10px;
   --shadow: 0 1px 3px rgba(27, 36, 48, 0.12);
@@ -27,8 +30,29 @@ body {
 
 a { color: var(--accent-dark); }
 
+/* Fifty map pins sit between the controls and the checklist in the tab order. */
+.skip-link {
+  position: absolute;
+  left: -9999px;
+  top: 0;
+  z-index: 2000;
+  padding: 0.6rem 0.9rem;
+  background: var(--paper);
+  color: var(--ink);
+  border: 2px solid var(--accent);
+  border-radius: 0 0 var(--radius) 0;
+}
+.skip-link:focus { left: 0; }
+
+/* A visible, high-contrast focus ring; the browser default sits poorly on
+   the green button. */
+:focus-visible {
+  outline: 3px solid var(--thistle);
+  outline-offset: 2px;
+}
+
 .masthead {
-  background: var(--accent);
+  background: var(--masthead-bg);
   color: #fff;
   padding: 1.1rem 1.25rem;
 }
@@ -95,7 +119,18 @@ main {
   margin-bottom: 0.4rem;
   cursor: default;
 }
-.field summary { cursor: pointer; }
+/* display:block drops the default disclosure triangle, leaving this looking
+   like a heading rather than something you can open. */
+.field summary { cursor: pointer; list-style: none; }
+.field summary::-webkit-details-marker { display: none; }
+.field summary::before {
+  content: '▸';
+  display: inline-block;
+  margin-right: 0.35rem;
+  color: var(--muted);
+  transition: transform 0.15s;
+}
+details[open] > summary::before { transform: rotate(90deg); }
 
 .row { display: flex; gap: 0.5rem; align-items: center; margin-top: 0.4rem; flex-wrap: wrap; }
 .unit { color: var(--muted); font-size: 0.88rem; }
@@ -129,16 +164,32 @@ button[aria-pressed="true"] { background: var(--thistle); border-color: var(--th
 
 button.primary {
   width: 100%;
-  background: var(--accent);
-  border-color: var(--accent);
-  color: #fff;
+  background: var(--primary-bg);
+  border-color: var(--primary-bg);
+  color: var(--primary-ink);
   font-weight: 600;
   padding: 0.6rem;
 }
-button.primary:hover { background: var(--accent-dark); }
+button.primary:hover { filter: brightness(0.92); }
 button:disabled { opacity: 0.55; cursor: progress; }
 
-.check { display: block; font-weight: 400; font-size: 0.92rem; margin: 0.15rem 0; cursor: pointer; }
+/* Comfortable targets for a thumb outdoors, not 13px browser defaults. */
+input[type="checkbox"], input[type="radio"] {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--accent);
+  flex: 0 0 auto;
+  margin: 0;
+}
+.check {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 28px;
+  font-weight: 400;
+  font-size: 0.92rem;
+  cursor: pointer;
+}
 .hint { color: var(--muted); font-size: 0.85rem; margin: 0.4rem 0 0; }
 .status { min-height: 1.2rem; font-size: 0.88rem; margin: 0.6rem 0 0; }
 .status.error { color: #a3301f; }
@@ -198,10 +249,14 @@ button:disabled { opacity: 0.55; cursor: progress; }
   overflow-y: auto;
 }
 .checklist label {
-  display: block;
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
   break-inside: avoid;
   font-size: 0.87rem;
+  min-height: 28px;
   padding: 0.12rem 0;
+  cursor: pointer;
 }
 .checklist .place { color: var(--muted); }
 
@@ -226,7 +281,15 @@ footer p { margin: 0.3rem 0; }
   color: #fff;
   background: #97a2ae;
 }
-.pin.on-route { background: var(--accent); }
+/* Route pins are square as well as green, so the two kinds stay apart for
+   anyone who cannot rely on the colour difference. */
+.pin.on-route {
+  background: var(--accent);
+  border-radius: 6px;
+  width: 28px;
+  height: 28px;
+}
+/* The start already carries its own glyph, so colour is not doing the work. */
 .pin.start { background: var(--thistle); }
 .leaflet-popup-content { font-size: 0.88rem; }
 .leaflet-popup-content h3 { margin: 0 0 0.25rem; font-size: 0.95rem; }
@@ -254,12 +317,16 @@ footer p { margin: 0.3rem 0; }
     --accent-dark: #56ab82;
     --thistle: #a374b3;
     --shadow: 0 1px 3px rgba(0, 0, 0, 0.5);
+    /* White on the light green failed AA, so the masthead goes darker and
+       the primary button flips to dark text on a light green. */
+    --masthead-bg: #1a3327;
+    --primary-bg: #6fca9b;
+    --primary-ink: #0d2419;
   }
   input[type="search"], input[type="number"], button, .actions a {
     background: #232d38;
     color: var(--ink);
   }
-  button.primary { color: #fff; }
   .stat { background: #232d38; }
   .status.error { color: #ff9c8a; }
   .leaflet-popup-content-wrapper, .leaflet-popup-tip { background: var(--paper); color: var(--ink); }
