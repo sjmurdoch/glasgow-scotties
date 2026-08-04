@@ -66,6 +66,8 @@
 
   <section class="panel results" aria-labelledby="results-heading">
     <h2 id="results-heading">Your route</h2>
+    <p class="stale-notice" id="stale-notice" role="status" hidden>Your settings have changed — plan again to update this route.</p>
+    <p class="empty" id="no-route-yet">Choose a starting point and a distance, then select <strong>Plan my route</strong>.</p>
     <div class="summary" id="summary" hidden>
       <div class="stat"><span class="stat-value" id="stat-scotties">0</span><span class="stat-label">Scotties</span></div>
       <div class="stat"><span class="stat-value" id="stat-distance">0 km</span><span class="stat-label">walking</span></div>
@@ -79,7 +81,15 @@
     </div>
   </section>
 
-  <div id="map" role="application" aria-label="Map of the Scottie trail and your planned route"></div>
+  <div class="map-wrap">
+    <div id="map" role="application" aria-label="Map of the Scottie trail and your planned route"></div>
+    <ul class="legend">
+      <li><span class="pin start" aria-hidden="true">▲</span> Your starting point</li>
+      <li><span class="pin on-route" aria-hidden="true">3</span> On your route, in walking order</li>
+      <li><span class="pin" aria-hidden="true">4</span> Not on this route — number of Scotties waiting there</li>
+      <li><span class="pin" aria-hidden="true">✓</span> You have collected them all here</li>
+    </ul>
+  </div>
 </main>
 
 <section class="panel collected" aria-labelledby="collected-heading">

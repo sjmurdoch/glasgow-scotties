@@ -58,6 +58,22 @@ function formatDuration(minutes) {
   return hours ? `${hours}h ${total % 60}m` : `${total}m`;
 }
 
+/**
+ * Flag a displayed route as out of date. Changing the distance, the start
+ * point, or which Scotties are collected does not re-plan on its own, so
+ * without this the panel would keep presenting a stale answer as current.
+ */
+function markStale() {
+  if (!state.result) return;
+  $('stale-notice').hidden = false;
+  document.querySelector('.results').classList.add('stale');
+}
+
+function clearStale() {
+  $('stale-notice').hidden = true;
+  document.querySelector('.results').classList.remove('stale');
+}
+
 function setStatus(message, isError = false) {
   const element = $('status');
   element.textContent = message;
@@ -188,6 +204,7 @@ function setStart(lat, lon, label) {
     }).addTo(map);
   }
   startMarker.bindPopup(`<h3>Start</h3>${state.start.label}`);
+  markStale();
 }
 
 // ------------------------------------------------------------------ render
@@ -247,15 +264,43 @@ async function drawRoute() {
   map.fitBounds(L.latLngBounds(latlngs).pad(0.12));
 }
 
+/**
+ * The shortest trip that would collect anything at all, so a failed plan can
+ * say how much further the user would need to walk. For a loop that means
+ * there and back again.
+ */
+function nearestStopDistance() {
+  if (!state.outbound) return null;
+  const prizes = currentPrizes();
+  const roundTrip = isRoundTrip();
+
+  let best = null;
+  state.trail.stops.forEach((stop, index) => {
+    if (prizes[index] <= 0) return;
+    const distance = state.outbound[index] + (roundTrip ? state.inbound[index] : 0);
+    if (!best || distance < best.distance) best = { distance, name: stop.name };
+  });
+  return best;
+}
+
 function renderItinerary(estimated) {
   const list = $('itinerary');
   list.innerHTML = '';
+  clearStale();
+  $('no-route-yet').hidden = true;
 
   if (!state.result || state.result.stops.length === 0) {
-    list.innerHTML =
-      '<li class="empty">No Scotties are reachable within that distance. Try a longer walk or a different starting point.</li>';
+    const nearest = nearestStopDistance();
+    const suggestion = nearest
+      ? ` The shortest trip from here would be about ${formatDistance(nearest.distance)}, to ${nearest.name}.`
+      : '';
+    list.innerHTML = `<li class="empty">No Scotties are reachable within that distance.${suggestion}</li>`;
     $('summary').hidden = true;
     $('result-actions').hidden = true;
+    setStatus(
+      `No route found within ${readBudgetKm().toFixed(1)} km. Try a longer walk or a starting point closer to the trail.`,
+      true,
+    );
     return;
   }
 
@@ -270,10 +315,26 @@ function renderItinerary(estimated) {
   $('stat-stops').textContent = stops.length;
   $('summary').hidden = false;
 
+  // Some streets hold sculptures at more than one point, so a name can appear
+  // twice in a route. Number those so it does not read as doubling back.
+  const nameTotals = new Map();
+  for (const index of stops) {
+    const { name } = state.trail.stops[index];
+    nameTotals.set(name, (nameTotals.get(name) || 0) + 1);
+  }
+  const nameSeen = new Map();
+
   stops.forEach((stopIndex, order) => {
     const stop = state.trail.stops[stopIndex];
     const remaining = stop.scotties.filter((id) => !state.collected.has(id));
     const leg = state.legs ? state.legs[order] : null;
+
+    let displayName = stop.name;
+    if (nameTotals.get(stop.name) > 1) {
+      const seen = (nameSeen.get(stop.name) || 0) + 1;
+      nameSeen.set(stop.name, seen);
+      displayName = `${stop.name} (${seen} of ${nameTotals.get(stop.name)})`;
+    }
 
     const item = document.createElement('li');
     const names = remaining
@@ -286,7 +347,7 @@ function renderItinerary(estimated) {
     item.innerHTML = `
       <span class="step-number">${order + 1}</span>
       <div class="step-body">
-        <div class="step-name">${stop.name}</div>
+        <div class="step-name">${displayName}</div>
         <div class="step-meta">${remaining.length} Scottie${remaining.length === 1 ? '' : 's'}${
           leg !== null ? ` &middot; ${formatDistance(leg)} from previous` : ''
         }</div>
@@ -295,13 +356,27 @@ function renderItinerary(estimated) {
     list.appendChild(item);
   });
 
+  const item = document.createElement('li');
   if (isRoundTrip() && state.legs) {
-    const item = document.createElement('li');
     item.innerHTML = `
       <span class="step-number">⌂</span>
       <div class="step-body">
         <div class="step-name">Back to your start</div>
         <div class="step-meta">${formatDistance(state.legs[state.legs.length - 1])}</div>
+      </div>`;
+    list.appendChild(item);
+  } else if (!isRoundTrip()) {
+    // Finishing anywhere means the walk simply ends, so say where that is and
+    // how far it leaves the user from where they began.
+    const last = stops[stops.length - 1];
+    const home = state.inbound ? state.inbound[last] : null;
+    item.innerHTML = `
+      <span class="step-number">⚑</span>
+      <div class="step-body">
+        <div class="step-name">You finish at ${state.trail.stops[last].name}</div>
+        <div class="step-meta">${
+          home !== null ? `${formatDistance(home)} back to your start point` : 'Walk ends here'
+        }</div>
       </div>`;
     list.appendChild(item);
   }
@@ -378,6 +453,8 @@ async function plan() {
 
   try {
     const { outbound, inbound, estimated } = await startDistances();
+    state.outbound = outbound;
+    state.inbound = inbound;
     const prizes = currentPrizes();
     const budget = readBudgetKm() * 1000;
     const roundTrip = isRoundTrip();
@@ -433,6 +510,7 @@ function renderChecklist() {
       saveCollected();
       updateCollectedCount();
       drawStops();
+      markStale();
     });
     label.append(input, ` ${scottie.name} `);
     const place = document.createElement('span');
@@ -452,12 +530,19 @@ function updateCollectedCount() {
 // ------------------------------------------------------------------ events
 
 function wireEvents() {
-  $('distance').addEventListener('input', (event) =>
-    setBudgetKm(Number(event.target.value), 'range'),
-  );
-  $('distance-exact').addEventListener('input', (event) =>
-    setBudgetKm(Number(event.target.value), 'number'),
-  );
+  $('distance').addEventListener('input', (event) => {
+    setBudgetKm(Number(event.target.value), 'range');
+    markStale();
+  });
+  $('distance-exact').addEventListener('input', (event) => {
+    setBudgetKm(Number(event.target.value), 'number');
+    markStale();
+  });
+  for (const radio of document.querySelectorAll('input[name="shape"]')) {
+    radio.addEventListener('change', markStale);
+  }
+  $('pace').addEventListener('input', markStale);
+  $('dwell').addEventListener('input', markStale);
 
   $('plan-button').addEventListener('click', plan);
 
@@ -558,6 +643,7 @@ function wireEvents() {
     saveCollected();
     renderChecklist();
     drawStops();
+    markStale();
   });
 }
 

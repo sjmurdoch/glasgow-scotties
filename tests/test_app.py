@@ -29,9 +29,91 @@ def distance_km(page) -> float:
     return value / 1000 if text.endswith("m") and not text.endswith("km") else value
 
 
+def test_nothing_looks_like_a_result_before_planning(page):
+    """The panel must not greet a first-time visitor with a route of zeroes."""
+    expect(page.locator("#summary")).to_be_hidden()
+    expect(page.locator("#result-actions")).to_be_hidden()
+    expect(page.locator("#no-route-yet")).to_be_visible()
+    expect(page.locator("#no-route-yet")).to_contain_text("Plan my route")
+
+
+def test_unreachable_budget_explains_itself_and_clears_the_working_message(page):
+    set_budget(page, 0.2)
+    page.click("#plan-button")
+    expect(page.locator("#itinerary")).to_contain_text("No Scotties are reachable", timeout=15000)
+
+    # The status must resolve, not sit on "Working out the best route...".
+    expect(page.locator("#status")).not_to_contain_text("Working out")
+    expect(page.locator("#status")).to_contain_text("No route found")
+    expect(page.locator("#itinerary")).to_contain_text("shortest trip from here")
+    expect(page.locator("#summary")).to_be_hidden()
+    expect(page.locator("#result-actions")).to_be_hidden()
+
+
+def test_changing_the_distance_marks_the_route_out_of_date(page):
+    set_budget(page, 4)
+    plan(page)
+    expect(page.locator("#stale-notice")).to_be_hidden()
+
+    set_budget(page, 12)
+    expect(page.locator("#stale-notice")).to_be_visible()
+    expect(page.locator("#stale-notice")).to_contain_text("plan again")
+
+    plan(page)
+    expect(page.locator("#stale-notice")).to_be_hidden()
+
+
+def test_ticking_off_a_scottie_marks_the_route_out_of_date(page):
+    set_budget(page, 5)
+    plan(page)
+    expect(page.locator("#stale-notice")).to_be_hidden()
+    page.locator("#checklist label").first.locator("input").check()
+    expect(page.locator("#stale-notice")).to_be_visible()
+
+
+def test_moving_the_start_marks_the_route_out_of_date(page):
+    set_budget(page, 5)
+    plan(page)
+    page.fill("#start-search", "Glasgow")
+    page.click("#search-button")
+    expect(page.locator("#stale-notice")).to_be_visible()
+
+
+def test_one_way_route_says_where_you_finish(page):
+    page.check("input[name='shape'][value='oneway']")
+    set_budget(page, 8)
+    plan(page)
+    last = page.locator("#itinerary li").last
+    expect(last).to_contain_text("You finish at")
+    expect(last).to_contain_text("back to your start point")
+
+
+def test_repeated_street_names_are_numbered(page):
+    """Two stops on one street must not read as doubling back."""
+    set_budget(page, 6)
+    plan(page)
+    names = page.locator("#itinerary .step-name").all_inner_texts()
+    stop_names = [n for n in names if not n.startswith(("Back to", "You finish"))]
+    bases = [re.sub(r" \(\d+ of \d+\)$", "", n) for n in stop_names]
+    for base in set(bases):
+        if bases.count(base) > 1:
+            repeated = [n for n in stop_names if n.startswith(base)]
+            assert all(re.search(r"\(\d+ of \d+\)$", n) for n in repeated), repeated
+            break
+
+
+def test_map_legend_explains_the_pins(page):
+    legend = page.locator(".legend")
+    expect(legend).to_be_visible()
+    expect(legend).to_contain_text("starting point")
+    expect(legend).to_contain_text("walking order")
+    expect(legend).to_contain_text("Scotties waiting")
+
+
 def test_page_loads_every_stop(page, trail_data):
     expect(page.locator("h1")).to_contain_text("Scottie Route Planner")
-    assert page.locator(".pin:not(.start)").count() == len(trail_data["stops"])
+    # Scoped to the map: the legend also renders sample pins.
+    assert page.locator("#map .pin:not(.start)").count() == len(trail_data["stops"])
 
 
 def test_checklist_lists_every_sculpture(page, trail_data):
@@ -76,6 +158,8 @@ def test_itinerary_matches_the_summary(page, trail_data):
 
     stop_names = {stop["name"] for stop in trail_data["stops"]}
     listed = page.locator("#itinerary .step-name").all_inner_texts()
+    # Stops on a repeated street name carry a "(1 of 2)" suffix.
+    listed = [re.sub(r" \(\d+ of \d+\)$", "", name) for name in listed]
     walking_stops = [name for name in listed if name in stop_names]
 
     assert len(walking_stops) == int(stat(page, "stops"))
