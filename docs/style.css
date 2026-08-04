@@ -131,7 +131,6 @@ main {
   font-size: 0.74rem;
   white-space: nowrap;
 }
-.tag-restricted { background: #fbeae9; color: #7a2b22; }
 
 .field { margin-bottom: 1rem; border: 0; padding: 0; }
 .field > label, .field legend, .field summary {
@@ -356,5 +355,4 @@ footer .build code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace
   .leaflet-popup-content-wrapper, .leaflet-popup-tip { background: var(--paper); color: var(--ink); }
   .stale-notice { background: #3a3018; border-color: #6b5a2c; color: #f0dca6; }
   .access-notice, .tag { background: #1e2c3d; border-color: #35506f; color: #bcd4f0; }
-  .tag-restricted { background: #3a2220; color: #f0b8b0; }
 }

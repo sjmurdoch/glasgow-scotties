@@ -321,21 +321,20 @@ def test_repeated_street_names_are_numbered(page):
             break
 
 
-def test_indoor_stops_are_flagged_in_the_itinerary(page):
-    """Three quarters of the trail is behind a door that can be shut."""
+def test_timed_stops_are_flagged_in_the_itinerary(page):
+    """Most of the trail sits somewhere that opens and closes."""
     set_budget(page, 6)
     plan(page)
     tags = page.locator("#itinerary .tag").all_inner_texts()
-    assert tags, "expected at least one indoor stop on a city-centre route"
-    assert any("opening hours" in tag for tag in tags)
+    assert tags, "expected at least one timed venue on a city-centre route"
+    assert all("opening hours" in tag for tag in tags)
 
 
-def test_a_route_through_indoor_stops_warns_about_opening_hours(page):
+def test_a_route_through_venues_warns_about_opening_hours(page):
     set_budget(page, 6)
     plan(page)
     notice = page.locator("#access-notice")
     expect(notice).to_be_visible()
-    expect(notice).to_contain_text("indoors")
     expect(notice).to_contain_text("opening hours")
 
 
@@ -350,10 +349,32 @@ def test_the_access_warning_clears_when_a_plan_finds_nothing(page):
     expect(page.locator("#access-notice")).to_be_hidden()
 
 
-def test_private_sites_are_marked_differently_from_merely_indoor(page, trail_data):
-    restricted = [s for s in trail_data["stops"] if s["access"] == "restricted"]
-    assert restricted, "expected the corporate campuses to be classified"
-    assert {s["name"] for s in restricted} == {"Barclays Campus", "RBS Giffnock"}
+def test_every_stop_is_open_to_the_public(trail_data):
+    """The whole trail is publicly accessible; only the hours vary.
+
+    An earlier version wrongly labelled two stops as private sites that might
+    turn visitors away, which would put people off collecting them.
+    """
+    assert {stop["access"] for stop in trail_data["stops"]} == {"street", "venue"}
+
+
+def test_nothing_in_the_interface_suggests_a_stop_is_off_limits(page):
+    set_budget(page, 20)
+    plan(page)
+    text = page.inner_text("body").lower()
+    for phrase in ["private site", "may not be open", "not open to visitors", "restricted"]:
+        assert phrase not in text, f"interface implies a stop is off limits: {phrase!r}"
+
+
+def test_the_staffed_campuses_are_treated_as_timed_venues(trail_data):
+    """Open to visitors, but staffed sites rather than public thoroughfares."""
+    campuses = [
+        stop
+        for stop in trail_data["stops"]
+        if stop["name"] in {"Barclays Campus", "RBS Giffnock"}
+    ]
+    assert len(campuses) == 2
+    assert all(stop["access"] == "venue" for stop in campuses)
 
 
 def test_footer_reports_how_fresh_the_data_is(page, trail_data):

@@ -47,13 +47,15 @@ def haversine(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
     return 2 * radius * math.asin(math.sqrt(h))
 
 
-# Three quarters of the sculptures stand inside somewhere that closes: the
-# city libraries alone hold 46 of them. A route that is perfect on distance is
-# useless at 9pm on a Sunday, so stops are tagged by the kind of place they
-# are and the planner passes the warning on. Matched on the location name the
-# trail itself publishes; anything unrecognised is treated as open street,
-# which errs towards not nagging.
-INDOOR_PATTERNS = (
+# Every sculpture on the trail is open to the public, but most of them stand
+# somewhere with opening hours rather than on the street: the city libraries
+# alone hold 46 of the 91. A route that is perfect on distance is still no use
+# at 9pm on a Sunday, so stops are tagged by whether getting to them depends
+# on the time of day, and the planner passes that on.
+#
+# Matched on the location name the trail itself publishes. Anything
+# unrecognised is treated as street, which errs towards not nagging.
+VENUE_PATTERNS = (
     "library",
     "museum",
     "gallery",
@@ -67,20 +69,17 @@ INDOOR_PATTERNS = (
     "hall",
     "bus station",
     "glasgow central",
+    # Both of these are open to visitors, but they are staffed sites rather
+    # than public thoroughfares, so they belong with the timed venues.
+    "barclays",
+    "rbs ",
 )
-
-# Places that are not simply "indoors" but may not admit the public at all.
-RESTRICTED_PATTERNS = ("barclays", "rbs ")
 
 
 def classify_access(name: str) -> str:
-    """How reachable a stop is: open street, indoors, or possibly private."""
+    """Whether reaching a stop depends on the time of day."""
     lowered = name.lower()
-    if any(pattern in lowered for pattern in RESTRICTED_PATTERNS):
-        return "restricted"
-    if any(pattern in lowered for pattern in INDOOR_PATTERNS):
-        return "indoor"
-    return "outdoor"
+    return "venue" if any(pattern in lowered for pattern in VENUE_PATTERNS) else "street"
 
 
 def group_into_stops(scotties: list[dict]) -> list[dict]:
@@ -220,11 +219,11 @@ def main(argv: list[str] | None = None) -> int:
         f"{len(scotties)} sculptures at {len(stops)} stops "
         f"({grouped} stops hold more than one)"
     )
-    for access in ("outdoor", "indoor", "restricted"):
+    for access, label in (("street", "on the street"), ("venue", "at a venue with opening hours")):
         matching = [stop for stop in stops if stop["access"] == access]
         print(
             f"  {len(matching):2d} stops, {sum(s['count'] for s in matching):2d} "
-            f"sculptures: {access}"
+            f"sculptures: {label}"
         )
     print(f"Building {len(stops)}x{len(stops)} walking matrix via {cfg.osrm_base_url}")
 

@@ -476,11 +476,7 @@ function renderItinerary(estimated) {
     const leg = state.legs ? state.legs[order] : null;
 
     const access =
-      stop.access === 'restricted'
-        ? ' <span class="tag tag-restricted">private site — may not be open to visitors</span>'
-        : stop.access === 'indoor'
-          ? ' <span class="tag">indoors — check opening hours</span>'
-          : '';
+      stop.access === 'venue' ? ' <span class="tag">check opening hours</span>' : '';
 
     let displayName = stop.name;
     if (nameTotals.get(stop.name) > 1) {
@@ -534,17 +530,19 @@ function renderItinerary(estimated) {
     list.appendChild(item);
   }
 
-  // Most of the trail is indoors, so say so before someone sets off at 9pm.
-  const indoor = stops.filter((i) => state.trail.stops[i].access !== 'outdoor');
+  // Every sculpture is open to the public, but most sit somewhere with
+  // opening hours, so say so before someone sets off at 9pm on a Sunday.
+  const timed = stops.filter((i) => state.trail.stops[i].access === 'venue');
   const notice = $('access-notice');
-  if (indoor.length) {
-    const scottiesInside = indoor.reduce(
-      (total, i) => total + state.trail.stops[i].scotties.filter((id) => !state.collected.has(id)).length,
+  if (timed.length) {
+    const scottiesInside = timed.reduce(
+      (total, i) =>
+        total + state.trail.stops[i].scotties.filter((id) => !state.collected.has(id)).length,
       0,
     );
     notice.textContent =
-      `${indoor.length} of these ${stops.length} stops are indoors, holding ` +
-      `${countScotties(scottiesInside)}. Check opening hours before you set off.`;
+      `${timed.length} of these ${stops.length} stops are at venues with opening hours, ` +
+      `holding ${countScotties(scottiesInside)}. Check before you set off.`;
     notice.hidden = false;
   } else {
     notice.hidden = true;
