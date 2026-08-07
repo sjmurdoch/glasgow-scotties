@@ -173,6 +173,9 @@ async function routeGeometry(points) {
     return {
       line: payload.routes[0].geometry.coordinates.map(([lon, lat]) => [lat, lon]),
       distance: payload.routes[0].distance,
+      // One entry per hop between the points asked for, so the itinerary can
+      // report the same walk the headline totals.
+      legs: (payload.routes[0].legs || []).map((leg) => leg.distance),
     };
   } catch {
     return null;
@@ -361,14 +364,28 @@ async function drawRoute() {
   // join up. Show the measured figure rather than let the map and the number
   // disagree.
   if (routed && state.result) {
-    reportMeasuredDistance(routed.distance);
+    reportMeasuredDistance(routed.distance, routed.legs);
   }
 }
 
-function reportMeasuredDistance(metres) {
+/**
+ * Replace every planned figure on screen with the measured one. Rewriting the
+ * headline but leaving the legs as the matrix costed them left the two
+ * disagreeing in the same panel — a walk billed as 432 m whose steps read
+ * 47 m and 47 m — so the legs move together with the total or not at all.
+ */
+function reportMeasuredDistance(metres, legs) {
   const planned = state.result.distance;
   state.result.measured = metres;
   $('stat-distance').textContent = formatDistance(metres);
+
+  const spans = $('itinerary').querySelectorAll('.leg-distance');
+  if (legs && legs.length === spans.length) {
+    state.legs = legs.slice();
+    legs.forEach((leg, index) => {
+      spans[index].textContent = formatDistance(leg);
+    });
+  }
 
   const minutes = (metres / 1000 / readPace()) * 60 + readDwell() * state.result.stops.length;
   $('stat-time').textContent = formatDuration(minutes);
@@ -386,9 +403,14 @@ function reportMeasuredDistance(metres) {
       true,
     );
   } else if (Math.abs(metres - planned) > planned * 0.02) {
+    // How far the streets diverge from the plan varies with the route; on a
+    // short there-and-back it can be several times over, so say by how much
+    // rather than call any of it "slight".
+    const percent = Math.round((Math.abs(metres - planned) / planned) * 100);
     setStatus(
-      `Found ${countScotties(state.result.scotties)} in ${formatDistance(metres)} ` +
-        `(planned as ${formatDistance(planned)}; the walked route measures slightly longer).`,
+      `Found ${countScotties(state.result.scotties)} in ${formatDistance(metres)} — about ` +
+        `${percent}% ${metres > planned ? 'further' : 'less'} than the ` +
+        `${formatDistance(planned)} the plan allowed, now the route is measured street by street.`,
     );
   }
 }
@@ -498,7 +520,9 @@ function renderItinerary(estimated) {
       <div class="step-body">
         <div class="step-name">${displayName}</div>
         <div class="step-meta">${remaining.length} Scottie${remaining.length === 1 ? '' : 's'}${
-          leg !== null ? ` &middot; ${formatDistance(leg)} from previous` : ''
+          leg !== null
+            ? ` &middot; <span class="leg-distance">${formatDistance(leg)}</span> from previous`
+            : ''
         }${access}</div>
         <ul class="step-scotties">${names}</ul>
       </div>`;
@@ -511,7 +535,9 @@ function renderItinerary(estimated) {
       <span class="step-number">⌂</span>
       <div class="step-body">
         <div class="step-name">Back to your start</div>
-        <div class="step-meta">${formatDistance(state.legs[state.legs.length - 1])}</div>
+        <div class="step-meta"><span class="leg-distance">${formatDistance(
+          state.legs[state.legs.length - 1],
+        )}</span></div>
       </div>`;
     list.appendChild(item);
   } else if (!isRoundTrip()) {

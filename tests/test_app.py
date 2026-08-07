@@ -24,10 +24,14 @@ def stat(page, name: str) -> str:
     return page.inner_text(f"#stat-{name}")
 
 
-def distance_km(page) -> float:
-    text = stat(page, "distance")
+def parse_km(text: str) -> float:
+    text = text.strip()
     value = float(re.findall(r"[\d.]+", text)[0])
     return value / 1000 if text.endswith("m") and not text.endswith("km") else value
+
+
+def distance_km(page) -> float:
+    return parse_km(stat(page, "distance"))
 
 
 CONTRAST_JS = """
@@ -428,6 +432,67 @@ def test_a_route_that_measures_over_the_limit_says_so(page):
     expect(page.locator("#status")).to_contain_text("over your limit")
     expect(page.locator("#status")).to_have_class(re.compile("error"))
     assert distance_km(page) == pytest.approx(9.8, abs=0.05)
+
+
+def _route_with_uniform_legs(page, metres_per_leg: float) -> None:
+    """A through-route whose legs differ from the planned matrix costs, which
+    is how the real service behaves — each matrix entry snaps its two ends
+    independently, while a real walk has to join up."""
+
+    def handler(route):
+        coords = route.request.url.split("?")[0].rsplit("/", 1)[-1]
+        points = [[float(v) for v in pair.split(",")] for pair in coords.split(";")]
+        legs = [metres_per_leg] * (len(points) - 1)
+        route.fulfill(
+            status=200,
+            content_type="application/json",
+            body=json.dumps(
+                {
+                    "code": "Ok",
+                    "routes": [
+                        {
+                            "distance": sum(legs),
+                            "legs": [{"distance": leg} for leg in legs],
+                            "geometry": {"type": "LineString", "coordinates": points},
+                        }
+                    ],
+                }
+            ),
+        )
+
+    page.route("**/router.project-osrm.org/route/**", handler)
+
+
+def test_the_steps_add_up_to_the_distance_in_the_headline(page):
+    """Rewriting the headline to the measured route but leaving the steps at
+    their planned costs put "47 m" and "47 m" under a total of "432 m"."""
+    _route_with_uniform_legs(page, 600)
+    set_budget(page, 5)
+    plan(page)
+    page.wait_for_timeout(1200)
+
+    shown = page.locator("#itinerary .leg-distance").all_inner_texts()
+    assert shown, "expected per-step distances"
+    legs = [parse_km(text) for text in shown]
+
+    assert all(leg == pytest.approx(0.6, abs=0.01) for leg in legs), shown
+    assert sum(legs) == pytest.approx(distance_km(page), abs=0.05)
+
+
+def test_a_big_gap_from_the_plan_is_not_called_slight(page):
+    """On a short there-and-back the streets can measure several times the
+    plan, which "measures slightly longer" flatly misdescribed."""
+    # Short legs keep the measured walk inside the budget, so this exercises
+    # the gap-from-plan wording rather than the overrun warning.
+    _route_with_uniform_legs(page, 400)
+    set_budget(page, 9)
+    plan(page)
+    page.wait_for_timeout(1200)
+
+    status = page.inner_text("#status")
+    assert "over your limit" not in status, status
+    assert "slightly" not in status, status
+    assert re.search(r"\d+% (further|less)", status), status
 
 
 def test_the_time_estimate_follows_the_measured_distance(page):

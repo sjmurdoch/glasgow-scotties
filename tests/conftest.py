@@ -109,12 +109,15 @@ def _stub_osrm(route, trail_data: dict) -> None:
             ],
         }
     else:
-        total = sum(distance_between(i, i + 1) for i in range(len(points) - 1))
+        legs = [distance_between(i, i + 1) for i in range(len(points) - 1)]
         body = {
             "code": "Ok",
             "routes": [
                 {
-                    "distance": total,
+                    "distance": sum(legs),
+                    # Real OSRM breaks a route down per hop, and the itinerary
+                    # reports those rather than the planned matrix costs.
+                    "legs": [{"distance": leg} for leg in legs],
                     "geometry": {
                         "type": "LineString",
                         "coordinates": [[lon, lat] for lat, lon in points],
