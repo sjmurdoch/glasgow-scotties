@@ -342,6 +342,24 @@ def test_a_route_through_venues_warns_about_opening_hours(page):
     expect(notice).to_contain_text("opening hours")
 
 
+def test_the_opening_hours_warning_reads_as_english_for_one_stop(page, server, trail_data):
+    """A one-stop route used to announce "1 of these 1 stops are at venues"."""
+    matrix = trail_data["matrix"]
+    venues = [i for i, s in enumerate(trail_data["stops"]) if s["access"] == "venue"]
+    # The most isolated venue, so a minimal budget can reach nothing else.
+    index = max(venues, key=lambda i: min(matrix[i][j] for j in range(len(matrix)) if j != i))
+    venue = trail_data["stops"][index]
+
+    page.goto(f"{server}/index.html#lat={venue['lat']:.5f}&lon={venue['lon']:.5f}&km=0.1&shape=loop")
+    page.wait_for_selector("body[data-ready='true']")
+    expect(page.locator("#summary")).to_be_visible(timeout=15000)
+
+    assert stat(page, "stops") == "1"
+    expect(page.locator("#access-notice")).to_contain_text(
+        "This stop is at a venue with opening hours"
+    )
+
+
 def test_the_access_warning_clears_when_a_plan_finds_nothing(page):
     set_budget(page, 6)
     plan(page)
@@ -432,6 +450,42 @@ def test_a_route_that_measures_over_the_limit_says_so(page):
     expect(page.locator("#status")).to_contain_text("over your limit")
     expect(page.locator("#status")).to_have_class(re.compile("error"))
     assert distance_km(page) == pytest.approx(9.8, abs=0.05)
+
+
+def test_an_overrun_in_minutes_is_not_written_as_metres(page):
+    """"about 17m over your limit" sat in a sentence that had just said
+    "5.3 km", where it reads as seventeen metres."""
+    _route_measuring(page, 12000)
+    set_time(page, 2)
+    plan(page)
+    page.wait_for_timeout(1200)
+
+    status = page.inner_text("#status")
+    assert "over your limit" in status
+    assert "min" in status, status
+    assert not re.search(r"\d\s*m\b(?!in)", status.split("—")[-1]), status
+
+
+def test_an_overrun_is_flagged_beside_the_estimate_it_breaks(page):
+    """The warning used to live only under the button, a panel away from the
+    figure it contradicts, which carried no sign anything was wrong."""
+    _route_measuring(page, 12000)
+    set_time(page, 2)
+    plan(page)
+    page.wait_for_timeout(1200)
+
+    expect(page.locator("#limit-notice")).to_be_visible()
+    expect(page.locator("#limit-notice")).to_contain_text("over the 2 hr you asked for")
+    assert page.locator("#stat-time").evaluate("e => e.closest('.stat').classList.contains('over')")
+
+
+def test_a_route_within_the_limit_carries_no_overrun_flag(page):
+    set_time(page, 3)
+    plan(page)
+    page.wait_for_timeout(1200)
+
+    expect(page.locator("#limit-notice")).to_be_hidden()
+    assert page.locator(".stat.over").count() == 0
 
 
 def _route_with_uniform_legs(page, metres_per_leg: float) -> None:

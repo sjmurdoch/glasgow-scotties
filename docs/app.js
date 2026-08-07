@@ -63,6 +63,20 @@ function formatDuration(minutes) {
 }
 
 /**
+ * The same duration for prose. `formatDuration` renders seventeen minutes as
+ * "17m", which in a sentence that also carries a distance ("comes to 5.3 km —
+ * about 17m over your limit") reads as seventeen metres. Wherever a duration
+ * shares a sentence with a distance, spell the unit out.
+ */
+function formatDurationWords(minutes) {
+  const total = Math.round(minutes);
+  const hours = Math.floor(total / 60);
+  const rest = total % 60;
+  if (!hours) return `${total} min`;
+  return rest ? `${hours} hr ${rest} min` : `${hours} hr`;
+}
+
+/**
  * Flag a displayed route as out of date. Changing the distance, the start
  * point, or which Scotties are collected does not re-plan on its own, so
  * without this the panel would keep presenting a stale answer as current.
@@ -245,7 +259,7 @@ function planBudget() {
 /** Express a cost the way the user asked for it: as distance, or as time. */
 function describeCost(metres) {
   if (limitMode() === 'distance') return formatDistance(metres);
-  return formatDuration(metres / ((readPace() * 1000) / 60));
+  return formatDurationWords(metres / ((readPace() * 1000) / 60));
 }
 
 function updateTimeOutputs() {
@@ -392,10 +406,12 @@ function reportMeasuredDistance(metres, legs) {
 
   const { budget, stopCost } = planBudget();
   const overspend = metres + stopCost * state.result.stops.length - budget;
+  showOverLimit(overspend > 0 ? overspend : null);
+
   if (overspend > 0) {
     const over =
       limitMode() === 'time'
-        ? formatDuration(overspend / ((readPace() * 1000) / 60))
+        ? formatDurationWords(overspend / ((readPace() * 1000) / 60))
         : formatDistance(overspend);
     setStatus(
       `Found ${countScotties(state.result.scotties)}. Measured against the streets the ` +
@@ -413,6 +429,34 @@ function reportMeasuredDistance(metres, legs) {
         `${formatDistance(planned)} the plan allowed, now the route is measured street by street.`,
     );
   }
+}
+
+/**
+ * The overrun used to be announced only in the status line under the button,
+ * a panel away from the estimate it contradicts. Mark the figure itself too.
+ */
+function showOverLimit(overspend) {
+  const byTime = limitMode() === 'time';
+  const stat = (byTime ? $('stat-time') : $('stat-distance')).closest('.stat');
+  const notice = $('limit-notice');
+
+  for (const other of document.querySelectorAll('.stat.over')) other.classList.remove('over');
+  if (overspend === null) {
+    notice.hidden = true;
+    return;
+  }
+
+  stat.classList.add('over');
+  const over = byTime
+    ? formatDurationWords(overspend / ((readPace() * 1000) / 60))
+    : formatDistance(overspend);
+  const limit = byTime
+    ? formatDurationWords(readTimeMinutes())
+    : `${readBudgetKm().toFixed(1)} km`;
+  notice.textContent =
+    `That is about ${over} over the ${limit} you asked for. Drop the last stop, ` +
+    `or allow ${byTime ? 'more time' : 'a longer walk'}.`;
+  notice.hidden = false;
 }
 
 /**
@@ -441,6 +485,9 @@ function renderItinerary(estimated) {
   clearStale();
   $('no-route-yet').hidden = true;
   $('access-notice').hidden = true;
+  // The planner never overspends; only the measured route can, so every fresh
+  // render starts clear and drawRoute puts the flag back if it is still true.
+  showOverLimit(null);
 
   if (!state.result || state.result.stops.length === 0) {
     // Having found every Scottie is a finished trail, not a failed search.
@@ -459,7 +506,9 @@ function renderItinerary(estimated) {
     const suggestion = nearest
       ? ` The shortest trip from here would take about ${describeCost(nearest.distance)}, to ${nearest.name}.`
       : '';
-    const limit = byTime ? formatDuration(readTimeMinutes()) : `${readBudgetKm().toFixed(1)} km`;
+    const limit = byTime
+      ? formatDurationWords(readTimeMinutes())
+      : `${readBudgetKm().toFixed(1)} km`;
     list.innerHTML = `<li class="empty">No Scotties are reachable within that ${
       byTime ? 'time' : 'distance'
     }.${suggestion}</li>`;
@@ -566,9 +615,13 @@ function renderItinerary(estimated) {
         total + state.trail.stops[i].scotties.filter((id) => !state.collected.has(id)).length,
       0,
     );
+    const several = timed.length > 1;
     notice.textContent =
-      `${timed.length} of these ${stops.length} stops are at venues with opening hours, ` +
-      `holding ${countScotties(scottiesInside)}. Check before you set off.`;
+      (stops.length === 1
+        ? 'This stop is at a venue with opening hours'
+        : `${timed.length} of these ${stops.length} stops ${several ? 'are' : 'is'} at ` +
+          `${several ? 'venues' : 'a venue'} with opening hours`) +
+      `, holding ${countScotties(scottiesInside)}. Check before you set off.`;
     notice.hidden = false;
   } else {
     notice.hidden = true;
@@ -584,8 +637,8 @@ function renderItinerary(estimated) {
     );
   } else if (limitMode() === 'time') {
     setStatus(
-      `Found ${countScotties(state.result.scotties)} in ${formatDuration(minutes)} of your ` +
-        `${formatDuration(readTimeMinutes())}, walking ${formatDistance(state.result.distance)}.`,
+      `Found ${countScotties(state.result.scotties)} in ${formatDurationWords(minutes)} of your ` +
+        `${formatDurationWords(readTimeMinutes())}, walking ${formatDistance(state.result.distance)}.`,
     );
   } else {
     setStatus(`Found ${countScotties(state.result.scotties)} in ${formatDistance(state.result.distance)}.`);

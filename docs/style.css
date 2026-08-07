@@ -121,6 +121,18 @@ main {
   font-size: 0.84rem;
 }
 
+/* An overrun has to be readable beside the estimate that overruns, not only
+   in the status line a panel away. */
+.limit-notice {
+  margin: 0 0 0.75rem;
+  padding: 0.45rem 0.6rem;
+  border-radius: 7px;
+  background: #fbecea;
+  border: 1px solid #e3b4ac;
+  color: #8a2b1b;
+  font-size: 0.84rem;
+}
+
 .tag {
   display: inline-block;
   margin-left: 0.35rem;
@@ -232,6 +244,8 @@ input[type="checkbox"], input[type="radio"] {
   letter-spacing: -0.02em;
 }
 .stat-label { display: block; font-size: 0.72rem; color: var(--muted); }
+.stat.over { background: #fbecea; box-shadow: inset 0 0 0 1px #e3b4ac; }
+.stat.over .stat-value { color: #a3301f; }
 
 .itinerary { list-style: none; margin: 0; padding: 0; max-height: 46vh; overflow-y: auto; }
 .itinerary li {
@@ -360,4 +374,7 @@ footer .build code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace
   .leaflet-popup-content-wrapper, .leaflet-popup-tip { background: var(--paper); color: var(--ink); }
   .stale-notice { background: #3a3018; border-color: #6b5a2c; color: #f0dca6; }
   .access-notice, .tag { background: #1e2c3d; border-color: #35506f; color: #bcd4f0; }
+  .limit-notice { background: #3d2320; border-color: #7a4038; color: #ffb9ac; }
+  .stat.over { background: #3d2320; box-shadow: inset 0 0 0 1px #7a4038; }
+  .stat.over .stat-value { color: #ff9c8a; }
 }
