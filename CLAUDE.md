@@ -44,6 +44,8 @@ Pipeline settings live in `config.toml`, and every one of them can equally be gi
 
 **Every stop is open to the public.** Stops are tagged `street` or `venue`, meaning only whether reaching one depends on the time of day. An earlier version wrongly labelled two stops as private sites that might turn visitors away; that was incorrect and put people off collecting them. Never imply a stop is off limits. The tool says opening hours are worth checking; it does not claim to know them.
 
+**The checklist wraps downwards.** It is 91 items under a `max-height`, and CSS multi-column under a height cap flows into further columns off to the *right* — `overflow-y: auto` quietly makes the x-axis scrollable too, which hid 60 of the 91 on desktop and 81 on a phone behind a scrollbar macOS does not draw until you are already scrolling. Keep it a grid. A test that only counts the labels will not notice; `test_every_sculpture_can_be_reached_without_scrolling_sideways` measures whether they are actually inside the box.
+
 **`[hidden]` is forced with `!important`.** Class selectors like `.summary { display: grid }` outrank the user agent's `[hidden] { display: none }`, which once left a first-time visitor looking at a route of zeroes. Keep the attribute authoritative.
 
 ## Testing

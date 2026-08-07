@@ -471,6 +471,45 @@ def test_checklist_lists_every_sculpture(page, trail_data):
     )
 
 
+REACHABLE_JS = """
+(width) => {
+  const box = document.querySelector('.checklist');
+  const panel = box.parentElement;
+  const previous = panel.style.width;
+  if (width) panel.style.width = width + 'px';
+  void box.offsetWidth;
+  const bounds = box.getBoundingClientRect();
+  const labels = [...box.querySelectorAll('label')];
+  const within = labels.filter((l) => {
+    const r = l.getBoundingClientRect();
+    return r.left >= bounds.left - 1 && r.right <= bounds.right + 1;
+  }).length;
+  const result = {
+    total: labels.length,
+    within,
+    scrollWidth: box.scrollWidth,
+    clientWidth: box.clientWidth,
+  };
+  panel.style.width = previous;
+  void box.offsetWidth;
+  return result;
+}
+"""
+
+
+@pytest.mark.parametrize("width", [None, 390])
+def test_every_sculpture_can_be_reached_without_scrolling_sideways(page, width):
+    """Counting the labels was not enough: a capped multi-column list flows into
+    further columns off to the right, so 60 of the 91 sat behind a horizontal
+    scrollbar macOS does not draw until you are already scrolling."""
+    box = page.evaluate(REACHABLE_JS, width)
+
+    assert box["within"] == box["total"], (
+        f"only {box['within']} of {box['total']} sculptures are within the box"
+    )
+    assert box["scrollWidth"] <= box["clientWidth"] + 1, "the checklist scrolls sideways"
+
+
 def test_plans_a_route_within_the_budget(page):
     set_budget(page, 5)
     plan(page)
