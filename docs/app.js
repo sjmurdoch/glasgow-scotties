@@ -1,6 +1,6 @@
 // Scottie Route Planner -- ties the trail data, the map, and the optimiser together.
 
-import { planRoute } from './route.js';
+import { planRoute, planCompleteRoute } from './route.js';
 
 const OSRM = 'https://router.project-osrm.org';
 const NOMINATIM = 'https://nominatim.openstreetmap.org/search';
@@ -22,6 +22,10 @@ const state = {
   ignoreHashChange: false,
   result: null,
   legs: null,
+  // One Leaflet marker per stop, kept and updated rather than rebuilt, so
+  // ticking a Scottie off inside an open popup does not close it.
+  markers: [],
+  clearArmedUntil: 0,
 };
 
 const map = L.map('map', { scrollWheelZoom: true });
@@ -54,6 +58,15 @@ function formatDistance(metres) {
 
 function countScotties(total) {
   return `${total} Scottie${total === 1 ? '' : 's'}`;
+}
+
+/** Sculpture names come from a scrape, and end up inside attributes. */
+function escapeHtml(text) {
+  return String(text).replace(
+    /[&<>"']/g,
+    (character) =>
+      ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character],
+  );
 }
 
 function formatDuration(minutes) {
@@ -246,6 +259,9 @@ function readTimeMinutes() {
  * how many stops it ends up choosing.
  */
 function planBudget() {
+  // Finishing the trail is not a budget at all -- the walk is however long it
+  // has to be -- so nothing can overrun and nothing gets flagged as over.
+  if (limitMode() === 'complete') return { budget: Infinity, stopCost: 0 };
   if (limitMode() === 'distance') {
     return { budget: readBudgetKm() * 1000, stopCost: 0 };
   }
@@ -258,8 +274,8 @@ function planBudget() {
 
 /** Express a cost the way the user asked for it: as distance, or as time. */
 function describeCost(metres) {
-  if (limitMode() === 'distance') return formatDistance(metres);
-  return formatDurationWords(metres / ((readPace() * 1000) / 60));
+  if (limitMode() === 'time') return formatDurationWords(metres / ((readPace() * 1000) / 60));
+  return formatDistance(metres);
 }
 
 function updateTimeOutputs() {
@@ -271,11 +287,12 @@ function updateTimeOutputs() {
 }
 
 function applyLimitMode() {
-  const byTime = limitMode() === 'time';
-  $('distance-field').hidden = byTime;
-  $('time-field').hidden = !byTime;
+  const mode = limitMode();
+  $('distance-field').hidden = mode !== 'distance';
+  $('time-field').hidden = mode !== 'time';
+  $('complete-field').hidden = mode !== 'complete';
   // The pace drives the answer in time mode, so stop hiding it away.
-  if (byTime) $('pace-details').open = true;
+  if (mode === 'time') $('pace-details').open = true;
   updateTimeOutputs();
 }
 
@@ -304,50 +321,137 @@ function setStart(lat, lon, label) {
   markStale();
 }
 
+// --------------------------------------------------------------- progress
+
+/** Scotties the route on screen would still add, given what is ticked off. */
+function plannedGain() {
+  if (!state.result) return 0;
+  let total = 0;
+  for (const index of state.result.stops) {
+    total += state.trail.stops[index].scotties.filter((id) => !state.collected.has(id)).length;
+  }
+  return total;
+}
+
+/**
+ * The campaign readout: how much of the trail is done.
+ *
+ * This tool exists to finish a trail of 91, but every number it used to show
+ * was about one walk, and the only running total sat at the foot of the
+ * checklist below the map -- off-screen on arrival at every width. The bar
+ * carries a second, hatched segment for the walk currently planned, so a route
+ * reads as a bite out of the 91 rather than an unrelated score.
+ */
+function updateProgress() {
+  const total = state.trail.scotties.length;
+  const done = state.collected.size;
+  const planned = Math.min(plannedGain(), total - done);
+
+  $('progress-done').style.width = `${(done / total) * 100}%`;
+  $('progress-plan').style.width = `${(planned / total) * 100}%`;
+
+  const count = done === total ? `All ${total} collected` : `${done} of ${total} collected`;
+  let note;
+  if (done === total) note = 'the trail is complete';
+  else if (planned) note = `this walk would take you to ${done + planned} of ${total}`;
+  else note = `${total - done} still to find`;
+
+  $('progress-count').textContent = count;
+  $('progress-note').textContent = note;
+  $('trail-progress').setAttribute('aria-label', `${count} — ${note}`);
+  document.querySelector('.progress-panel').classList.toggle('complete', done === total);
+}
+
+/**
+ * Record a find, from wherever the user happened to be looking when they made
+ * it -- the itinerary, a map popup, or the checklist. All three views have to
+ * agree afterwards, and the progress bar has to move, or the action gives no
+ * sign it worked.
+ */
+function setCollected(id, collected) {
+  if (collected === state.collected.has(id)) return;
+  if (collected) state.collected.add(id);
+  else state.collected.delete(id);
+  saveCollected();
+
+  const box = state.checklistBoxes?.get(id);
+  if (box) box.checked = collected;
+  refreshItinerarySteps();
+  updateCollectedCount();
+  updateProgress();
+  drawStops();
+  markStale();
+}
+
 // ------------------------------------------------------------------ render
 
-function drawStops() {
-  stopLayer.clearLayers();
-  const prizes = currentPrizes();
-  const onRoute = new Set(state.result ? state.result.stops : []);
+/** How one stop should look on the map right now, pin and popup alike. */
+function stopPresentation(index) {
+  const stop = state.trail.stops[index];
+  const remaining = stop.scotties.filter((id) => !state.collected.has(id)).length;
+  const order = state.result ? state.result.stops.indexOf(index) : -1;
+  const classes = ['pin'];
+  if (order >= 0) classes.push('on-route');
+  const badge = order >= 0 ? order + 1 : remaining || '✓';
 
-  state.trail.stops.forEach((stop, index) => {
-    const remaining = prizes[index];
-    const classes = ['pin'];
-    if (onRoute.has(index)) classes.push('on-route');
-    const order = state.result ? state.result.stops.indexOf(index) : -1;
-    const badge = order >= 0 ? order + 1 : remaining || '✓';
-
-    const names = stop.scotties
-      .map((id) => {
-        const scottie = state.trail.byId.get(id);
-        const done = state.collected.has(id);
-        return `<li${done ? ' style="opacity:.5"' : ''}><a href="${scottie.url}" target="_blank" rel="noopener">${scottie.name}</a>${done ? ' ✓' : ''}</li>`;
-      })
-      .join('');
-
-    const marker = L.marker(stop.latlng, {
-      icon: L.divIcon({
-        className: '',
-        html: `<div class="${classes.join(' ')}">${badge}</div>`,
-        iconSize: [26, 26],
-        iconAnchor: [13, 13],
-      }),
+  const names = stop.scotties
+    .map((id) => {
+      const scottie = state.trail.byId.get(id);
+      const done = state.collected.has(id);
+      const name = escapeHtml(scottie.name);
+      const box = `pin-${escapeHtml(id)}`;
+      return (
+        `<li class="popup-scottie${done ? ' found' : ''}">` +
+        `<input type="checkbox" id="${box}" data-scottie="${escapeHtml(id)}"${
+          done ? ' checked' : ''
+        }><label for="${box}">${name}</label>` +
+        `<a href="${escapeHtml(scottie.url)}" target="_blank" rel="noopener"` +
+        ` aria-label="Read about ${name}">↗</a></li>`
+      );
     })
-      .bindPopup(
-        `<h3>${stop.name}</h3>${remaining} of ${stop.count} still to collect<ul>${names}</ul>`,
-      )
-      .addTo(stopLayer);
+    .join('');
+
+  return {
+    html: `<div class="${classes.join(' ')}">${badge}</div>`,
+    label: `${stop.name}: ${
+      order >= 0 ? `stop ${order + 1} on your route, ` : ''
+    }${remaining} of ${stop.count} still to collect`,
+    popup:
+      `<h3>${escapeHtml(stop.name)}</h3>${remaining} of ${stop.count} still to collect` +
+      `<ul class="popup-scotties">${names}</ul>` +
+      `<p class="popup-hint">Tick each one off as you find it.</p>`,
+  };
+}
+
+/**
+ * Markers are created once and updated in place. Rebuilding the layer would
+ * close whatever popup is open -- including the one the user is standing in
+ * the street ticking their way down.
+ */
+function drawStops() {
+  state.trail.stops.forEach((stop, index) => {
+    const view = stopPresentation(index);
+    const icon = L.divIcon({
+      className: '',
+      html: view.html,
+      iconSize: [26, 26],
+      iconAnchor: [13, 13],
+    });
+
+    let marker = state.markers[index];
+    if (marker) {
+      marker.setIcon(icon);
+      marker.setPopupContent(view.popup);
+    } else {
+      marker = L.marker(stop.latlng, { icon }).bindPopup(view.popup).addTo(stopLayer);
+      state.markers[index] = marker;
+    }
 
     // Leaflet makes every marker a tab stop. Without this a keyboard or
     // screen reader user meets fifty pins announced only as bare numbers.
     const element = marker.getElement();
     if (element) {
-      const position = order >= 0 ? `stop ${order + 1} on your route, ` : '';
-      element.setAttribute(
-        'aria-label',
-        `${stop.name}: ${position}${remaining} of ${stop.count} still to collect`,
-      );
+      element.setAttribute('aria-label', view.label);
       element.setAttribute('role', 'button');
     }
   });
@@ -408,7 +512,9 @@ function reportMeasuredDistance(metres, legs) {
   const overspend = metres + stopCost * state.result.stops.length - budget;
   showOverLimit(overspend > 0 ? overspend : null);
 
-  if (overspend > 0) {
+  if (limitMode() === 'complete') {
+    setStatus(completeStatus(metres, minutes));
+  } else if (overspend > 0) {
     const over =
       limitMode() === 'time'
         ? formatDurationWords(overspend / ((readPace() * 1000) / 60))
@@ -429,6 +535,21 @@ function reportMeasuredDistance(metres, legs) {
         `${formatDistance(planned)} the plan allowed, now the route is measured street by street.`,
     );
   }
+}
+
+/**
+ * How a finish-the-trail plan reads. There is no budget in this mode, so the
+ * usual "N% further than the plan allowed" is the wrong sentence entirely --
+ * nothing allowed anything, and the number the user wants is simply how much
+ * walking is left in the whole trail.
+ */
+function completeStatus(metres, minutes) {
+  return (
+    `Every one of the ${countScotties(state.result.scotties)} you still need, in ` +
+    `${formatDistance(metres)} — about ${formatDurationWords(minutes)} on the move. ` +
+    `Walk as much of it as you like and tick off what you find; plan again and what ` +
+    `is left will still be here.`
+  );
 }
 
 /**
@@ -488,6 +609,7 @@ function renderItinerary(estimated) {
   // The planner never overspends; only the measured route can, so every fresh
   // render starts clear and drawRoute puts the flag back if it is still true.
   showOverLimit(null);
+  updateProgress();
 
   if (!state.result || state.result.stops.length === 0) {
     // Having found every Scottie is a finished trail, not a failed search.
@@ -557,10 +679,23 @@ function renderItinerary(estimated) {
     }
 
     const item = document.createElement('li');
+    item.dataset.stop = String(stopIndex);
+    // Each Scottie is a checkbox here, not only in the alphabetical list of 91
+    // below the map. This is the view the user has open while standing in front
+    // of the sculpture, so this is where recording a find has to be possible.
     const names = remaining
       .map((id) => {
         const scottie = state.trail.byId.get(id);
-        return `<li><a href="${scottie.url}" target="_blank" rel="noopener">${scottie.name}</a></li>`;
+        const name = escapeHtml(scottie.name);
+        // The name is the label, so tapping it toggles the box -- a target you
+        // can hit walking, rather than an 18px square.
+        const box = `step-${escapeHtml(id)}`;
+        return (
+          `<li><input type="checkbox" id="${box}" data-scottie="${escapeHtml(id)}">` +
+          `<label for="${box}">${name}</label>` +
+          `<a href="${escapeHtml(scottie.url)}" target="_blank" rel="noopener"` +
+          ` aria-label="Read about ${name}">↗</a></li>`
+        );
       })
       .join('');
 
@@ -568,12 +703,18 @@ function renderItinerary(estimated) {
       <span class="step-number">${order + 1}</span>
       <div class="step-body">
         <div class="step-name">${displayName}</div>
-        <div class="step-meta">${remaining.length} Scottie${remaining.length === 1 ? '' : 's'}${
+        <div class="step-meta"><span class="step-progress">${remaining.length} Scottie${
+          remaining.length === 1 ? '' : 's'
+        }</span>${
           leg !== null
             ? ` &middot; <span class="leg-distance">${formatDistance(leg)}</span> from previous`
             : ''
         }${access}</div>
-        <ul class="step-scotties">${names}</ul>
+        <ul class="step-scotties">${names}</ul>${
+          remaining.length > 1
+            ? `<button type="button" class="collect-stop" data-stop="${stopIndex}">Collect all ${remaining.length} here</button>`
+            : ''
+        }
       </div>`;
     list.appendChild(item);
   });
@@ -594,6 +735,9 @@ function renderItinerary(estimated) {
     // how far it leaves the user from where they began.
     const last = stops[stops.length - 1];
     const home = state.inbound ? state.inbound[last] : null;
+    // Finishing the trail takes many walks, and the next one starts where this
+    // one stopped. Reading the name off the screen and retyping it into the
+    // search box was the only way to say so.
     item.innerHTML = `
       <span class="step-number">⚑</span>
       <div class="step-body">
@@ -601,6 +745,7 @@ function renderItinerary(estimated) {
         <div class="step-meta">${
           home !== null ? `${formatDistance(home)} back to your start point` : 'Walk ends here'
         }</div>
+        <button type="button" class="next-walk" data-stop="${last}">Start my next walk here</button>
       </div>`;
     list.appendChild(item);
   }
@@ -629,11 +774,20 @@ function renderItinerary(estimated) {
 
   $('result-actions').hidden = false;
   updateLinks();
+  refreshItinerarySteps();
+  updateProgress();
 
   if (estimated) {
     setStatus(
       `Found ${countScotties(state.result.scotties)}. Routing service unavailable, so distances from your start point are estimated.`,
       true,
+    );
+  } else if (limitMode() === 'complete') {
+    setStatus(
+      `Every one of the ${countScotties(state.result.scotties)} you still need, in ` +
+        `${formatDistance(state.result.distance)} — about ${formatDurationWords(minutes)} ` +
+        `on the move. Walk as much of it as you like and tick off what you find; plan ` +
+        `again and what is left will still be here.`,
     );
   } else if (limitMode() === 'time') {
     setStatus(
@@ -642,6 +796,42 @@ function renderItinerary(estimated) {
     );
   } else {
     setStatus(`Found ${countScotties(state.result.scotties)} in ${formatDistance(state.result.distance)}.`);
+  }
+}
+
+/**
+ * Bring each step of the itinerary into line with what has been ticked off.
+ *
+ * Deliberately not a re-render: the steps list only the Scotties still wanted,
+ * so redrawing it would make each one vanish the moment it was found, which
+ * is the opposite of the feedback the user is after. They stay, struck
+ * through, and the step turns over to a tick when the stop is cleared out.
+ */
+function refreshItinerarySteps() {
+  for (const item of $('itinerary').querySelectorAll('li[data-stop]')) {
+    const boxes = [...item.querySelectorAll('input[data-scottie]')];
+    let found = 0;
+    for (const box of boxes) {
+      const done = state.collected.has(box.dataset.scottie);
+      box.checked = done;
+      box.closest('li').classList.toggle('found', done);
+      if (done) found += 1;
+    }
+
+    const total = boxes.length;
+    const progress = item.querySelector('.step-progress');
+    if (progress) {
+      if (found === 0) progress.textContent = countScotties(total);
+      else if (found === total) progress.textContent = `All ${total} collected`;
+      else progress.textContent = `${found} of ${total} collected`;
+    }
+    item.querySelector('.step-number').classList.toggle('done', total > 0 && found === total);
+
+    const button = item.querySelector('.collect-stop');
+    if (button) {
+      button.disabled = found === total;
+      button.textContent = found === total ? 'All collected ✓' : `Collect all ${total} here`;
+    }
   }
 }
 
@@ -678,6 +868,8 @@ function permalink() {
   });
   if (limitMode() === 'time') {
     params.set('mins', String(readTimeMinutes()));
+  } else if (limitMode() === 'complete') {
+    params.set('all', '1');
   } else {
     params.set('km', readBudgetKm().toFixed(1));
   }
@@ -702,6 +894,9 @@ function applyPermalink() {
     $('time-hours').value = String(Math.floor(minutes / 60));
     $('time-minutes').value = String(minutes % 60);
     document.querySelector('input[name="limit"][value="time"]').checked = true;
+  }
+  if (params.get('all')) {
+    document.querySelector('input[name="limit"][value="complete"]').checked = true;
   }
   if (params.get('shape') === 'oneway') {
     document.querySelector('input[name="shape"][value="oneway"]').checked = true;
@@ -729,15 +924,17 @@ async function plan() {
     // search takes over the main thread.
     await new Promise((resolve) => setTimeout(resolve, 0));
 
-    state.result = planRoute({
+    const common = {
       matrix: state.trail.matrix,
       prizes,
       startToStop: outbound,
       stopToStart: inbound,
-      budget,
-      stopCost,
       roundTrip,
-    });
+    };
+    state.result =
+      limitMode() === 'complete'
+        ? planCompleteRoute(common)
+        : planRoute({ ...common, budget, stopCost });
 
     // Per-leg distances, recomputed from the same numbers the plan used.
     const legs = [];
@@ -765,36 +962,55 @@ async function plan() {
 function renderChecklist() {
   const container = $('checklist');
   container.innerHTML = '';
+  state.checklistBoxes = new Map();
 
   for (const scottie of state.trail.scotties) {
     const label = document.createElement('label');
+    label.dataset.search = `${scottie.name} ${scottie.location}`.toLowerCase();
     const input = document.createElement('input');
     input.type = 'checkbox';
     input.checked = state.collected.has(scottie.id);
-    input.addEventListener('change', () => {
-      if (input.checked) state.collected.add(scottie.id);
-      else state.collected.delete(scottie.id);
-      saveCollected();
-      updateCollectedCount();
-      drawStops();
-      markStale();
-    });
+    input.addEventListener('change', () => setCollected(scottie.id, input.checked));
     label.append(input, ` ${scottie.name} `);
     const place = document.createElement('span');
     place.className = 'place';
     place.textContent = `— ${scottie.location}`;
     label.append(place);
     container.appendChild(label);
+    state.checklistBoxes.set(scottie.id, input);
   }
+  filterChecklist();
   updateCollectedCount();
+}
+
+/** Ninety-one names in one alphabetical list is not something you scan. */
+function filterChecklist() {
+  const query = $('checklist-search').value.trim().toLowerCase();
+  let shown = 0;
+  for (const label of $('checklist').querySelectorAll('label')) {
+    const matches = !query || label.dataset.search.includes(query);
+    label.hidden = !matches;
+    if (matches) shown += 1;
+  }
+  $('checklist-empty').hidden = shown > 0;
 }
 
 function updateCollectedCount() {
   const total = state.trail.scotties.length;
   $('collected-count').textContent = `${state.collected.size} of ${total} collected`;
+  disarmClear();
 }
 
 // ------------------------------------------------------------------ events
+
+const CLEAR_ARM_MS = 6000;
+
+function disarmClear() {
+  clearTimeout(state.clearTimer);
+  const button = $('clear-collected');
+  button.classList.remove('armed');
+  button.textContent = 'Clear all';
+}
 
 function wireEvents() {
   $('distance').addEventListener('input', (event) => {
@@ -843,6 +1059,34 @@ function wireEvents() {
   }
 
   $('plan-button').addEventListener('click', plan);
+
+  // Ticking off from the itinerary and from the map popups. Both are delegated,
+  // because the popup's contents are rebuilt whenever a stop changes.
+  const tickHandler = (event) => {
+    const box = event.target.closest('input[data-scottie]');
+    if (box) setCollected(box.dataset.scottie, box.checked);
+  };
+  $('itinerary').addEventListener('change', tickHandler);
+  $('map').addEventListener('change', tickHandler);
+
+  $('itinerary').addEventListener('click', (event) => {
+    const collectAll = event.target.closest('.collect-stop');
+    if (collectAll) {
+      const stop = state.trail.stops[Number(collectAll.dataset.stop)];
+      for (const id of stop.scotties) setCollected(id, true);
+      return;
+    }
+
+    const next = event.target.closest('.next-walk');
+    if (next) {
+      const stop = state.trail.stops[Number(next.dataset.stop)];
+      setStart(stop.lat, stop.lon, stop.name);
+      map.setView([stop.lat, stop.lon], 15);
+      setStatus(`Starting point moved to ${stop.name}. Plan again for the next leg.`);
+    }
+  });
+
+  $('checklist-search').addEventListener('input', filterChecklist);
 
   $('locate-button').addEventListener('click', () => {
     if (!navigator.geolocation) {
@@ -941,10 +1185,26 @@ function wireEvents() {
     }
   });
 
+  // A campaign's worth of ticks, next to a search box and a scrolling list, one
+  // mis-tap from gone. The button arms first; a modal dialog would block the
+  // page and is no easier to hit correctly one-handed outdoors.
   $('clear-collected').addEventListener('click', () => {
+    const button = $('clear-collected');
+    if (state.collected.size === 0) return;
+
+    if (!button.classList.contains('armed')) {
+      button.classList.add('armed');
+      button.textContent = `Clear ${state.collected.size} — tap again`;
+      clearTimeout(state.clearTimer);
+      state.clearTimer = setTimeout(disarmClear, CLEAR_ARM_MS);
+      return;
+    }
+
     state.collected.clear();
     saveCollected();
     renderChecklist();
+    updateProgress();
+    refreshItinerarySteps();
     drawStops();
     markStale();
   });
@@ -965,6 +1225,7 @@ async function init() {
   setBudgetKm(readBudgetKm());
   applyLimitMode();
   renderChecklist();
+  updateProgress();
   drawStops();
   wireEvents();
 

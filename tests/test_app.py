@@ -723,8 +723,224 @@ def test_collected_state_survives_a_reload(page, server):
 def test_clearing_collected_resets_the_checklist(page):
     page.locator("#checklist label").first.locator("input").check()
     expect(page.locator("#collected-count")).to_contain_text("1 of")
+    # Clearing arms first -- a campaign's worth of ticks is not a one-tap loss.
+    page.click("#clear-collected")
+    expect(page.locator("#collected-count")).to_contain_text("1 of")
     page.click("#clear-collected")
     expect(page.locator("#collected-count")).to_contain_text("0 of")
+
+
+def test_clearing_everything_takes_two_deliberate_taps(page):
+    """"Clear all" sat next to a scrolling list, one mis-tap from wiping weeks
+    of collecting, with no confirmation and no undo."""
+    for index in range(3):
+        page.locator("#checklist label").nth(index).locator("input").check()
+    expect(page.locator("#collected-count")).to_contain_text("3 of")
+
+    page.click("#clear-collected")
+    expect(page.locator("#clear-collected")).to_contain_text("3")
+    expect(page.locator("#clear-collected")).to_contain_text("tap again")
+    expect(page.locator("#collected-count")).to_contain_text("3 of")
+
+    # Doing anything else stands the button back down.
+    page.locator("#checklist label").nth(4).locator("input").check()
+    expect(page.locator("#clear-collected")).to_have_text("Clear all")
+    expect(page.locator("#collected-count")).to_contain_text("4 of")
+
+
+# ------------------------------------------------------------- the campaign
+#
+# Tests for the completionist: someone whose goal is all 91, over many walks,
+# not the best single outing. See COGNITIVE-WALKTHROUGH.md.
+
+
+def test_the_size_of_the_trail_is_stated_before_any_action(page, trail_data):
+    """A first-time visitor could not see what "all of them" meant, nor where
+    they stood: the only running total sat below the map."""
+    total = len(trail_data["scotties"])
+    expect(page.locator("#progress-count")).to_have_text(f"0 of {total} collected")
+    expect(page.locator("#progress-note")).to_contain_text(f"{total} still to find")
+
+
+def test_trail_progress_is_visible_without_scrolling(page):
+    """It is no use as a goal readout if it starts off the bottom of the page."""
+    box = page.locator("#trail-progress").bounding_box()
+    height = page.evaluate("() => window.innerHeight")
+    assert box["y"] + box["height"] <= height, box
+
+
+def bar_percent(page, which: str) -> float:
+    """The declared width of a progress segment. Measuring the rendered box
+    instead catches the bar mid-transition and reads nearly zero."""
+    width = page.evaluate(f"() => document.getElementById('progress-{which}').style.width")
+    return float(width.rstrip("%")) if width else 0.0
+
+
+def test_trail_progress_moves_when_a_scottie_is_ticked_off(page, trail_data):
+    total = len(trail_data["scotties"])
+    assert bar_percent(page, "done") == 0
+
+    page.locator("#checklist label").first.locator("input").check()
+    expect(page.locator("#progress-count")).to_have_text(f"1 of {total} collected")
+    assert bar_percent(page, "done") == pytest.approx(100 / total, abs=0.01)
+
+
+def test_a_planned_walk_reads_as_progress_toward_all_of_them(page, trail_data):
+    """"18 Scotties" is not an answer to "out of how many?"."""
+    set_budget(page, 6)
+    plan(page)
+    found = int(stat(page, "scotties"))
+    total = len(trail_data["scotties"])
+
+    expect(page.locator("#progress-note")).to_contain_text(f"take you to {found} of {total}")
+    assert bar_percent(page, "plan") == pytest.approx(100 * found / total, abs=0.01)
+
+
+def test_a_find_can_be_recorded_from_the_itinerary(page):
+    """Standing at a stop, the itinerary is what is on screen -- not the
+    alphabetical list of 91 below the map."""
+    set_budget(page, 6)
+    plan(page)
+
+    first = page.locator("#itinerary li[data-stop]").first
+    name = first.locator(".step-scotties label").first.inner_text()
+    # Tapping the name, not the 18px square -- that is the target outdoors.
+    first.locator(".step-scotties label").first.click()
+
+    expect(page.locator("#progress-count")).to_contain_text("1 of")
+    assert page.locator("#checklist label", has_text=name).first.locator("input").is_checked()
+    # The entry stays put, struck through, rather than vanishing mid-walk.
+    expect(first.locator(".step-scotties li").first).to_have_class(re.compile("found"))
+
+
+def test_a_whole_stop_can_be_collected_in_one_tap(page):
+    """Buchanan Galleries holds seven; ticking seven names out of ninety-one
+    is not something anyone does standing in the street."""
+    set_budget(page, 6)
+    plan(page)
+
+    stop = page.locator("#itinerary li[data-stop]", has=page.locator(".collect-stop")).first
+    count = stop.locator("input[data-scottie]").count()
+    assert count > 1
+    stop.locator(".collect-stop").click()
+
+    expect(page.locator("#progress-count")).to_contain_text(f"{count} of")
+    expect(stop.locator(".step-progress")).to_contain_text(f"All {count} collected")
+    expect(stop.locator(".step-number")).to_have_class(re.compile("done"))
+    expect(stop.locator(".collect-stop")).to_be_disabled()
+
+
+def test_a_find_can_be_recorded_from_the_map(page):
+    """On a phone the map is the interface, and the popup must survive the tick
+    so the rest of the stop can be ticked off too."""
+    page.locator("#map .pin:not(.start)").nth(3).click()
+    popup = page.locator(".leaflet-popup")
+    expect(popup).to_be_visible()
+
+    popup.locator("input[data-scottie]").first.check()
+    expect(page.locator("#progress-count")).to_contain_text("1 of")
+    expect(popup).to_be_visible()
+    expect(popup.locator(".popup-scottie").first).to_have_class(re.compile("found"))
+
+
+def test_recording_a_find_does_not_grey_out_the_walk_in_progress(page):
+    """Ticking mid-walk does make the totals stale, but the directions the user
+    is navigating by have to stay readable."""
+    set_budget(page, 6)
+    plan(page)
+    page.locator("#itinerary input[data-scottie]").first.check()
+
+    expect(page.locator("#stale-notice")).to_be_visible()
+    opacity = page.evaluate(
+        "() => getComputedStyle(document.getElementById('itinerary')).opacity"
+    )
+    assert float(opacity) == 1.0, opacity
+
+
+def test_the_checklist_can_be_searched(page):
+    page.fill("#checklist-search", "mitchell")
+    visible = page.locator("#checklist label:visible")
+    assert 0 < visible.count() < 10
+    for text in visible.all_inner_texts():
+        assert "mitchell" in text.lower()
+
+    page.fill("#checklist-search", "zzzz")
+    expect(page.locator("#checklist-empty")).to_be_visible()
+
+    page.fill("#checklist-search", "")
+    expect(page.locator("#checklist-empty")).to_be_hidden()
+
+
+def test_the_next_walk_can_start_where_this_one_finished(page):
+    """Finishing the trail takes many walks; the next begins where you stopped."""
+    page.check("input[name='shape'][value='oneway']")
+    set_budget(page, 8)
+    plan(page)
+
+    last = page.locator("#itinerary li").last
+    finish = last.locator(".step-name").inner_text().replace("You finish at ", "")
+    last.locator(".next-walk").click()
+
+    expect(page.locator("#start-label")).to_contain_text(finish)
+    expect(page.locator("#stale-notice")).to_be_visible()
+
+
+def test_finishing_the_trail_is_something_the_user_can_ask_for(page, trail_data):
+    """The completionist's actual question -- "what does finishing take?" --
+    could not be expressed through a control that only caps them at N km."""
+    page.check("input[name='limit'][value='complete']")
+    expect(page.locator("#distance-field")).to_be_hidden()
+    expect(page.locator("#time-field")).to_be_hidden()
+    expect(page.locator("#complete-field")).to_be_visible()
+
+    plan(page)
+    assert int(stat(page, "scotties")) == len(trail_data["scotties"])
+    assert int(stat(page, "stops")) == len(trail_data["stops"])
+    expect(page.locator("#progress-note")).to_contain_text(
+        f"take you to {len(trail_data['scotties'])} of {len(trail_data['scotties'])}"
+    )
+    # There is no limit in this mode, so nothing can be over one.
+    expect(page.locator("#limit-notice")).to_be_hidden()
+    expect(page.locator(".stat.over")).to_have_count(0)
+    expect(page.locator("#status")).not_to_have_class(re.compile("error"))
+
+
+def test_finishing_the_trail_is_not_described_as_overrunning_a_plan(page, trail_data):
+    """Nothing "allowed" anything in this mode, so the measured-versus-planned
+    wording is the wrong sentence: the number wanted is the walking left."""
+    page.check("input[name='limit'][value='complete']")
+    plan(page)
+    page.wait_for_timeout(1500)
+
+    status = page.inner_text("#status")
+    assert "the plan allowed" not in status, status
+    assert "over your limit" not in status, status
+    assert f"{len(trail_data['scotties'])} Scotties you still need" in status, status
+    assert "on the move" in status, status
+
+
+def test_finishing_the_trail_covers_only_what_is_left(page, trail_data):
+    first_stop = trail_data["stops"][0]
+    page.evaluate(
+        """(ids) => localStorage.setItem('glasgow-scotties.collected', JSON.stringify(ids))""",
+        first_stop["scotties"],
+    )
+    page.reload()
+    page.wait_for_selector("body[data-ready='true']")
+
+    page.check("input[name='limit'][value='complete']")
+    plan(page)
+
+    remaining = len(trail_data["scotties"]) - len(first_stop["scotties"])
+    assert int(stat(page, "scotties")) == remaining
+    assert int(stat(page, "stops")) == len(trail_data["stops"]) - 1
+
+
+def test_a_finish_the_trail_permalink_round_trips(page, server):
+    page.goto(f"{server}/index.html#lat=55.86420&lon=-4.25180&all=1&shape=loop")
+    page.wait_for_selector("body[data-ready='true']")
+    expect(page.locator("#summary")).to_be_visible(timeout=30000)
+    assert page.is_checked("input[name='limit'][value='complete']")
 
 
 def test_search_moves_the_starting_point(page):

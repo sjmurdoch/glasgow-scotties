@@ -60,6 +60,36 @@ a { color: var(--accent-dark); }
 .masthead p { margin: 0.25rem 0 0; font-size: 0.92rem; opacity: 0.92; }
 .masthead a { color: #fff; }
 
+/* Trail progress. Two segments in one track: what is collected, and what the
+   route on screen would add to it, so a single walk reads as a bite out of the
+   91 rather than an unrelated number. */
+.progress-panel {
+  padding: 0.7rem 1.25rem 0;
+}
+.progress-track {
+  display: flex;
+  height: 10px;
+  border-radius: 5px;
+  overflow: hidden;
+  background: var(--line);
+}
+.progress-done { background: var(--accent); transition: width 0.25s; }
+.progress-plan {
+  background: repeating-linear-gradient(
+    135deg, var(--accent) 0 4px, transparent 4px 8px
+  );
+  opacity: 0.55;
+  transition: width 0.25s;
+}
+.progress-caption {
+  margin: 0.35rem 0 0;
+  font-size: 0.86rem;
+  color: var(--muted);
+}
+.progress-caption strong { color: var(--ink); font-weight: 700; }
+.progress-caption span:not(:empty)::before { content: ' — '; }
+.progress-panel.complete .progress-done { background: var(--thistle); }
+
 main {
   display: grid;
   grid-template-columns: 340px 340px 1fr;
@@ -108,8 +138,10 @@ main {
   color: #6b4e12;
   font-size: 0.85rem;
 }
-.results.stale .summary,
-.results.stale .itinerary { opacity: 0.5; }
+/* The summary fades, the itinerary does not. Ticking a Scottie off mid-walk
+   does make the totals stale, but it must not grey out the list of directions
+   the user is standing in the street navigating by. */
+.results.stale .summary { opacity: 0.5; }
 
 .access-notice {
   margin: 0 0 0.75rem;
@@ -267,10 +299,33 @@ input[type="checkbox"], input[type="radio"] {
   display: grid;
   place-items: center;
 }
+.step-number.done { background: var(--thistle); }
 .step-body { flex: 1; min-width: 0; }
 .step-name { font-weight: 600; }
 .step-meta { color: var(--muted); font-size: 0.82rem; }
-.step-scotties { margin: 0.2rem 0 0; padding-left: 1rem; color: var(--muted); font-size: 0.82rem; }
+
+/* Recording a find has to be possible from the itinerary, because that is what
+   the user is looking at while standing in front of the sculpture. Hunting the
+   name down in an alphabetical list of 91 is not a thing anyone does outdoors. */
+.step-scotties { margin: 0.3rem 0 0; padding: 0; list-style: none; font-size: 0.84rem; }
+.step-scotties li { display: flex; align-items: center; gap: 0.45rem; min-height: 28px; }
+.step-scotties input[type="checkbox"] { cursor: pointer; }
+.step-scotties li.found label { text-decoration: line-through; opacity: 0.6; }
+.step-scotties label { cursor: pointer; }
+.step-scotties a { color: var(--muted); text-decoration: none; font-size: 0.9em; }
+.step-scotties a:hover { color: var(--accent-dark); }
+
+.collect-stop {
+  margin-top: 0.35rem;
+  padding: 0.3rem 0.6rem;
+  font-size: 0.82rem;
+  border-color: var(--accent);
+  color: var(--accent-dark);
+}
+.collect-stop[disabled] { opacity: 1; cursor: default; border-color: var(--line); color: var(--muted); }
+
+.next-walk { margin-top: 0.35rem; padding: 0.3rem 0.6rem; font-size: 0.82rem; }
+
 .empty { color: var(--muted); font-size: 0.9rem; }
 
 .actions { display: flex; gap: 0.5rem; margin-top: 0.85rem; flex-wrap: wrap; }
@@ -299,6 +354,18 @@ input[type="checkbox"], input[type="radio"] {
   cursor: pointer;
 }
 .checklist .place { color: var(--muted); }
+.checklist label[hidden] { display: none !important; }
+
+/* Clearing a campaign's worth of ticks on one mis-tap, next to a search box
+   and a scrolling list, needed a step in between. A modal dialog would block
+   the page, so the button arms itself instead. */
+#clear-collected.armed {
+  border-color: #a3301f;
+  color: #a3301f;
+  font-weight: 600;
+}
+
+#checklist-search { flex: 1 1 100%; }
 
 footer {
   padding: 0 1.25rem 1.5rem;
@@ -336,6 +403,15 @@ footer .build code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace
 .leaflet-popup-content { font-size: 0.88rem; }
 .leaflet-popup-content h3 { margin: 0 0 0.25rem; font-size: 0.95rem; }
 .leaflet-popup-content ul { margin: 0.2rem 0 0; padding-left: 1.1rem; }
+
+/* On a phone the map is the interface, so a find has to be recordable from the
+   pin you just tapped, not only from the list below it. */
+.popup-scotties { list-style: none; padding: 0 !important; margin: 0.35rem 0 0 !important; }
+.popup-scottie { display: flex; align-items: center; gap: 0.4rem; min-height: 28px; }
+.popup-scottie label { cursor: pointer; }
+.popup-scottie.found label { text-decoration: line-through; opacity: 0.6; }
+.popup-scottie a { color: var(--muted); text-decoration: none; }
+.popup-hint { margin: 0.35rem 0 0; color: var(--muted); font-size: 0.78rem; }
 
 @media (max-width: 1100px) {
   main { grid-template-columns: 1fr 1fr; }
@@ -375,6 +451,7 @@ footer .build code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace
   .stale-notice { background: #3a3018; border-color: #6b5a2c; color: #f0dca6; }
   .access-notice, .tag { background: #1e2c3d; border-color: #35506f; color: #bcd4f0; }
   .limit-notice { background: #3d2320; border-color: #7a4038; color: #ffb9ac; }
+  #clear-collected.armed { border-color: #ff9c8a; color: #ff9c8a; }
   .stat.over { background: #3d2320; box-shadow: inset 0 0 0 1px #7a4038; }
   .stat.over .stat-value { color: #ff9c8a; }
 }

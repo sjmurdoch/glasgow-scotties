@@ -15,8 +15,19 @@
 
 <header class="masthead">
   <h1><span aria-hidden="true">🐕</span> Scottie Route Planner</h1>
-  <p>Find the most <a href="https://scottiesinthecity.co.uk/art-trail/" rel="noopener">Scotties in the City</a> sculptures you can collect on one walk.</p>
+  <p>Collect all 91 <a href="https://scottiesinthecity.co.uk/art-trail/" rel="noopener">Scotties in the City</a> sculptures, one walk at a time.</p>
 </header>
+
+<!-- The whole point of the tool is a trail with an end, so say how far off it
+     is from the first paint onwards. The count used to live at the foot of the
+     checklist, below the map, off-screen at every width. -->
+<section class="progress-panel" aria-label="Trail progress">
+  <div class="progress-track" id="trail-progress" role="img" aria-label="0 of 91 Scotties collected">
+    <div class="progress-done" id="progress-done"></div>
+    <div class="progress-plan" id="progress-plan"></div>
+  </div>
+  <p class="progress-caption"><strong id="progress-count">0 of 91 collected</strong><span id="progress-note"></span></p>
+</section>
 
 <main>
   <section class="panel" aria-labelledby="plan-heading">
@@ -36,10 +47,15 @@
     </div>
 
     <fieldset class="field">
-      <legend>Limit my walk by</legend>
-      <label class="check"><input type="radio" name="limit" value="distance" checked> Distance</label>
+      <legend>How much walking?</legend>
+      <label class="check"><input type="radio" name="limit" value="distance" checked> Up to a distance</label>
       <label class="check"><input type="radio" name="limit" value="time"> Time available</label>
+      <label class="check"><input type="radio" name="limit" value="complete"> Everything I still need</label>
     </fieldset>
+
+    <div class="field" id="complete-field" hidden>
+      <p class="hint">The shortest walk that reaches every Scottie you have not collected yet. It will be long — split it over several outings, ticking off as you go.</p>
+    </div>
 
     <div class="field" id="distance-field">
       <label for="distance">Maximum walking distance: <output id="distance-output">5.0 km</output></label>
@@ -116,12 +132,16 @@
 
 <section class="panel collected" aria-labelledby="collected-heading">
   <h2 id="collected-heading">Already collected</h2>
-  <p class="hint">Tick off the Scotties you have found and they will be left out of future routes. Saved in this browser only.</p>
+  <p class="hint">Tick off the Scotties you have found and they will be left out of future routes. Saved in this browser only. You can also tick them off from your route, or from the map.</p>
+  <div class="row">
+    <input type="search" id="checklist-search" placeholder="Find a Scottie by name or place" aria-label="Search the checklist by sculpture or place name" autocomplete="off">
+  </div>
   <div class="row">
     <button type="button" id="clear-collected">Clear all</button>
     <span class="hint" id="collected-count"></span>
   </div>
   <div class="checklist" id="checklist"></div>
+  <p class="hint" id="checklist-empty" hidden>No Scottie matches that.</p>
 </section>
 
 <footer>
