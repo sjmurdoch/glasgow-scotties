@@ -269,6 +269,91 @@ export function planRoute(options) {
 }
 
 /**
+ * Plan the shortest walk that visits every stop with something left on it.
+ *
+ * A different question from `planRoute`, and a different problem: there is no
+ * budget to spend and no prize to choose between, only a tour to shorten. It
+ * exists because the collector out to finish the trail cannot ask "how much
+ * walking is left?" through a control that only caps them at N kilometres --
+ * the answer is around 90 km from the city centre, well past any cap they
+ * would think to type.
+ *
+ * Nearest-neighbour from several starting stops, each tightened by the same
+ * 2-opt/or-opt search `planRoute` uses. Fifty stops is small; the work is over
+ * in a few tens of milliseconds.
+ *
+ * @param {object} options
+ * @param {number[][]} options.matrix     Stop-to-stop walking distances, metres.
+ * @param {number[]} options.prizes       Scotties collectable at each stop.
+ * @param {number[]} options.startToStop  Distance from the user's start to each stop.
+ * @param {number[]} options.stopToStart  Distance from each stop back to the start.
+ * @param {boolean} [options.roundTrip]   Whether the walk must return to the start.
+ * @param {number[]} [options.skip]       Stop indices to leave out entirely.
+ * @param {number} [options.timeLimitMs]  Stop trying further openings after this long.
+ * @returns {{stops: number[], scotties: number, distance: number, cost: number}}
+ */
+export function planCompleteRoute(options) {
+  const {
+    matrix,
+    prizes,
+    startToStop,
+    stopToStart,
+    roundTrip = true,
+    skip = [],
+    timeLimitMs = 1500,
+  } = options;
+
+  const distance = makeDistance({ matrix, startToStop, stopToStart, roundTrip });
+  const excluded = new Set(skip);
+
+  const candidates = [];
+  for (let stop = 0; stop < prizes.length; stop += 1) {
+    if (!excluded.has(stop) && prizes[stop] > 0) candidates.push(stop);
+  }
+  if (candidates.length === 0) return { stops: [], scotties: 0, distance: 0, cost: 0 };
+
+  // Nearest-neighbour, but seeded from each stop in turn as well as from the
+  // start point: the greedy walk out of the start can commit early to a bad
+  // first leg, and a different opening often unpicks it.
+  const openings = [null, ...candidates];
+  let best = null;
+  // The opening seeded from the start point always runs, so a slow device gets
+  // a complete tour rather than none.
+  const deadline = Date.now() + timeLimitMs;
+
+  for (const opening of openings) {
+    if (best && Date.now() > deadline) break;
+    const remaining = new Set(candidates);
+    const sequence = [];
+    if (opening !== null) {
+      sequence.push(opening);
+      remaining.delete(opening);
+    }
+
+    while (remaining.size) {
+      const from = sequence.length ? sequence[sequence.length - 1] : START;
+      let nearest = null;
+      for (const stop of remaining) {
+        const leg = distance(from, stop);
+        if (nearest === null || leg < nearest.leg) nearest = { stop, leg };
+      }
+      sequence.push(nearest.stop);
+      remaining.delete(nearest.stop);
+    }
+
+    const tightened = improve(sequence, distance, 0);
+    if (!best || tightened.length < best.length - 1e-6) best = tightened;
+  }
+
+  return {
+    stops: best.sequence,
+    scotties: routePrize(best.sequence, prizes),
+    distance: best.length,
+    cost: best.length,
+  };
+}
+
+/**
  * Recompute a route's totals, used to verify a plan independently of the
  * search that produced it.
  */
