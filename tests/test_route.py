@@ -243,3 +243,29 @@ def test_beats_a_purely_greedy_nearest_first_walk(plan, trail_data):
         collected += stops[current]["count"]
 
     assert result["scotties"] >= collected, f"optimiser {result['scotties']} vs greedy {collected}"
+
+
+def test_a_weighted_prize_breaks_ties_toward_the_richer_stop(plan):
+    """How app.js expresses "the most different places".
+
+    Each stop is given `PLACE_WEIGHT + its Scotties`, so place count dominates
+    absolutely -- no route can hold more than the 91 on the trail, far under the
+    weight -- while the Scottie count still decides between stops that are worth
+    the same number of places. Without the second term the search would take a
+    corner holding one over a library holding five for exactly the same walk.
+    """
+    args = {
+        "matrix": [[0, 100], [100, 0]],
+        "prizes": [1001, 1005],
+        "startToStop": [50, 50],
+        "stopToStart": [50, 50],
+        # Room for exactly one of them: either costs 50 out and 50 back, and
+        # taking both would cost 200.
+        "budget": 120,
+    }
+    result = plan(**args)
+    assert result["stops"] == [1], f"took the poorer stop: {result['stops']}"
+
+    # One place still beats any number of Scotties at fewer places.
+    lopsided = plan(**{**args, "prizes": [1001, 91], "budget": 120})
+    assert lopsided["stops"] == [0], f"a bare Scottie count outranked a place: {lopsided['stops']}"

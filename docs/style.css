@@ -259,7 +259,7 @@ input[type="checkbox"], input[type="radio"] {
 /* The preset's effect, stated where it is chosen. Someone taking a class out
    needs to see that "a school group" means 2.5 km/h before they trust an
    estimate built on it. */
-#party-hint { font-style: italic; }
+#party-hint, #aim-hint { font-style: italic; }
 .status { min-height: 1.2rem; font-size: 0.88rem; margin: 0.6rem 0 0; }
 .status.error { color: #a3301f; }
 

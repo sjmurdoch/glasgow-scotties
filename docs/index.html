@@ -88,6 +88,17 @@
       <p class="hint" id="time-budget-hint">About 9.0 km of walking, once time at each stop is taken off.</p>
     </div>
 
+    <!-- Ninety-one sculptures stand at fifty stops, and seven of them at
+         Buchanan Galleries alone, so "the most Scotties" and "the most of
+         Glasgow" are different walks. Only the prize handed to the optimiser
+         changes; the search itself does not know the difference. -->
+    <fieldset class="field" id="aim-field">
+      <legend>Aim for</legend>
+      <label class="check"><input type="radio" name="aim" value="scotties" checked> The most Scotties</label>
+      <label class="check"><input type="radio" name="aim" value="places"> The most different places</label>
+      <p class="hint" id="aim-hint"></p>
+    </fieldset>
+
     <fieldset class="field">
       <legend>Route shape</legend>
       <label class="check"><input type="radio" name="shape" value="loop" checked> Return to my start</label>

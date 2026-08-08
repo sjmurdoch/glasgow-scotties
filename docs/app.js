@@ -231,6 +231,46 @@ function isRoundTrip() {
   return document.querySelector('input[name="shape"]:checked').value === 'loop';
 }
 
+function aimMode() {
+  return document.querySelector('input[name="aim"]:checked').value;
+}
+
+/**
+ * What one more place is worth against one more Scottie.
+ *
+ * Set so that visiting an extra place always beats collecting extra Scotties,
+ * however many: no route can hold more than the 91 on the whole trail, which is
+ * comfortably under the weight, so the ordering is strictly lexicographic --
+ * places first, Scotties only as the tie-break between routes reaching the same
+ * number of places. Without that tie-break the search would happily take a
+ * corner holding one over a library holding five for the same walk.
+ */
+const PLACE_WEIGHT = 1000;
+
+/**
+ * The prize the optimiser is told to maximise.
+ *
+ * Seven Scotties stand at Buchanan Galleries and one on a street corner, so
+ * counting sculptures sends every route to the same few dense stops. Counting
+ * places instead spreads a walk across the city. This is the only thing that
+ * changes between the two aims -- `planRoute` is handed different numbers and
+ * is otherwise untouched.
+ */
+function planPrizes() {
+  const remaining = currentPrizes();
+  if (aimMode() !== 'places') return remaining;
+  return remaining.map((count) => (count > 0 ? PLACE_WEIGHT + count : 0));
+}
+
+function updateAimHint() {
+  $('aim-hint').textContent =
+    aimMode() === 'places'
+      ? 'Every stop counts the same, however many Scotties stand there — a library ' +
+        'holding five is worth no more than one on a street corner. More of the city, ' +
+        'usually fewer Scotties.'
+      : 'A stop holding five Scotties is worth five times one holding a single Scottie.';
+}
+
 function limitMode() {
   return document.querySelector('input[name="limit"]:checked').value;
 }
@@ -292,6 +332,12 @@ function syncPartyToValues() {
   const match = Object.entries(PARTY_PRESETS).find(
     ([, preset]) => preset.pace === pace && preset.dwell === dwell,
   );
+  for (const radio of document.querySelectorAll('input[name="aim"]')) {
+    radio.addEventListener('change', () => {
+      updateAimHint();
+      markStale();
+    });
+  }
   for (const radio of document.querySelectorAll('input[name="party"]')) {
     radio.checked = Boolean(match) && radio.value === match[0];
   }
@@ -342,6 +388,18 @@ function planBudget() {
   };
 }
 
+/**
+ * The haul, phrased as what the user asked to maximise. Choosing "the most
+ * different places" and being told only a Scottie count gives no sign the
+ * choice did anything.
+ */
+function describeHaul() {
+  const scotties = countScotties(state.result.scotties);
+  if (aimMode() !== 'places' || limitMode() === 'complete') return scotties;
+  const places = state.result.stops.length;
+  return `${scotties} at ${places} place${places === 1 ? '' : 's'}`;
+}
+
 /** Express a cost the way the user asked for it: as distance, or as time. */
 function describeCost(metres) {
   if (limitMode() === 'time') return formatDurationWords(metres / ((readPace() * 1000) / 60));
@@ -361,6 +419,9 @@ function applyLimitMode() {
   $('distance-field').hidden = mode !== 'distance';
   $('time-field').hidden = mode !== 'time';
   $('complete-field').hidden = mode !== 'complete';
+  // Finishing the trail visits every remaining stop, so there is no trade-off
+  // between places and Scotties left to express.
+  $('aim-field').hidden = mode === 'complete';
   // The pace drives the answer in time mode, so stop hiding it away.
   if (mode === 'time') $('pace-details').open = true;
   updateTimeOutputs();
@@ -590,7 +651,7 @@ function reportMeasuredDistance(metres, legs) {
         ? formatDurationWords(overspend / ((readPace() * 1000) / 60))
         : formatDistance(overspend);
     setStatus(
-      `Found ${countScotties(state.result.scotties)}. Measured against the streets the ` +
+      `Found ${describeHaul()}. Measured against the streets the ` +
         `walk comes to ${formatDistance(metres)} — about ${over} over your limit.`,
       true,
     );
@@ -600,7 +661,7 @@ function reportMeasuredDistance(metres, legs) {
     // rather than call any of it "slight".
     const percent = Math.round((Math.abs(metres - planned) / planned) * 100);
     setStatus(
-      `Found ${countScotties(state.result.scotties)} in ${formatDistance(metres)} — about ` +
+      `Found ${describeHaul()} in ${formatDistance(metres)} — about ` +
         `${percent}% ${metres > planned ? 'further' : 'less'} than the ` +
         `${formatDistance(planned)} the plan allowed, now the route is measured street by street.`,
     );
@@ -853,7 +914,7 @@ function renderItinerary(estimated) {
 
   if (estimated) {
     setStatus(
-      `Found ${countScotties(state.result.scotties)}. Routing service unavailable, so distances from your start point are estimated.`,
+      `Found ${describeHaul()}. Routing service unavailable, so distances from your start point are estimated.`,
       true,
     );
   } else if (limitMode() === 'complete') {
@@ -865,11 +926,11 @@ function renderItinerary(estimated) {
     );
   } else if (limitMode() === 'time') {
     setStatus(
-      `Found ${countScotties(state.result.scotties)} in ${formatDurationWords(minutes)} of your ` +
+      `Found ${describeHaul()} in ${formatDurationWords(minutes)} of your ` +
         `${formatDurationWords(readTimeMinutes())}, walking ${formatDistance(state.result.distance)}.`,
     );
   } else {
-    setStatus(`Found ${countScotties(state.result.scotties)} in ${formatDistance(state.result.distance)}.`);
+    setStatus(`Found ${describeHaul()} in ${formatDistance(state.result.distance)}.`);
   }
 }
 
@@ -972,6 +1033,7 @@ function permalink() {
   } else {
     params.set('km', readBudgetKm().toFixed(1));
   }
+  if (aimMode() === 'places') params.set('aim', 'places');
   if (state.start.label && !state.start.label.includes(',')) params.set('from', state.start.label);
   return `${location.origin}${location.pathname}#${params}`;
 }
@@ -994,6 +1056,9 @@ function applyPermalink() {
     $('time-minutes').value = String(minutes % 60);
     document.querySelector('input[name="limit"][value="time"]').checked = true;
   }
+  if (params.get('aim') === 'places') {
+    document.querySelector('input[name="aim"][value="places"]').checked = true;
+  }
   if (params.get('all')) {
     document.querySelector('input[name="limit"][value="complete"]').checked = true;
   }
@@ -1003,6 +1068,7 @@ function applyPermalink() {
   // The pace and dwell travel in the link already, so the preset follows from
   // them rather than needing a parameter of its own.
   syncPartyToValues();
+  updateAimHint();
   applyLimitMode();
   return params.has('lat');
 }
@@ -1018,7 +1084,7 @@ async function plan() {
     const { outbound, inbound, estimated } = await startDistances();
     state.outbound = outbound;
     state.inbound = inbound;
-    const prizes = currentPrizes();
+    const prizes = planPrizes();
     const { budget, stopCost } = planBudget();
     const roundTrip = isRoundTrip();
 
@@ -1037,6 +1103,11 @@ async function plan() {
       limitMode() === 'complete'
         ? planCompleteRoute(common)
         : planRoute({ ...common, budget, stopCost });
+
+    // The search returns the prize it maximised, which is only a Scottie count
+    // when that is what it was aiming at. Everything downstream says "found N
+    // Scotties", so recount what the chosen stops actually hold.
+    state.result.scotties = plannedGain();
 
     // Per-leg distances, recomputed from the same numbers the plan used.
     const legs = [];

@@ -1149,6 +1149,112 @@ def test_the_printed_plan_is_readable_from_a_dark_mode_browser(browser, server):
         context.close()
 
 
+# ------------------------------------------------------- places, not Scotties
+#
+# 91 sculptures at 50 stops, seven of them at Buchanan Galleries, so "the most
+# Scotties" and "the most of Glasgow" are different walks. Only the prize handed
+# to the optimiser changes between them.
+
+
+def choose_aim(page, value: str) -> None:
+    page.check(f"input[name='aim'][value='{value}']")
+
+
+def test_the_aim_defaults_to_the_most_scotties(page):
+    expect(page.locator("#aim-field")).to_be_visible()
+    assert page.is_checked("input[name='aim'][value='scotties']")
+    expect(page.locator("#aim-hint")).to_contain_text("five times")
+
+
+def test_aiming_for_places_visits_more_of_them_and_collects_fewer(page):
+    """The whole point of the option: four Scotties at one site are worth no
+    more than one at another, so the walk spreads out instead of hoovering up
+    the dense stops."""
+    set_budget(page, 20)
+    plan(page)
+    by_scotties = (int(stat(page, "scotties")), int(stat(page, "stops")))
+
+    choose_aim(page, "places")
+    plan(page)
+    by_places = (int(stat(page, "scotties")), int(stat(page, "stops")))
+
+    assert by_places[1] > by_scotties[1], f"aiming at places visited no more: {by_places} vs {by_scotties}"
+    assert by_places[0] < by_scotties[0], f"aiming at places cost no Scotties: {by_places} vs {by_scotties}"
+
+
+def test_the_headline_count_is_scotties_even_when_aiming_for_places(page):
+    """The optimiser returns the prize it maximised, which in this mode is a
+    weighted place count. Leaking that into the summary would bill a walk as
+    "8039 Scotties"."""
+    choose_aim(page, "places")
+    set_budget(page, 8)
+    plan(page)
+
+    listed = page.locator("#itinerary .step-scotties li").count()
+    assert listed == int(stat(page, "scotties")), (
+        f"summary says {stat(page, 'scotties')}, itinerary lists {listed}"
+    )
+    assert int(stat(page, "scotties")) <= 91
+
+
+def test_the_status_names_the_places_when_that_is_the_aim(page):
+    """Asking for the most places and being told only a Scottie count gives no
+    sign the choice did anything."""
+    set_budget(page, 8)
+    plan(page)
+    assert "place" not in page.inner_text("#status")
+
+    choose_aim(page, "places")
+    plan(page)
+    status = page.inner_text("#status")
+    assert f"at {stat(page, 'stops')} places" in status, status
+    assert "Scotties" in status
+
+
+def test_a_place_with_nothing_left_is_not_worth_visiting(page, trail_data):
+    """A stop counts once, but only while something is still standing there."""
+    richest = max(range(len(trail_data["stops"])), key=lambda i: trail_data["stops"][i]["count"])
+    stop = trail_data["stops"][richest]
+    page.evaluate(
+        """(ids) => localStorage.setItem('glasgow-scotties.collected', JSON.stringify(ids))""",
+        stop["scotties"],
+    )
+    page.reload()
+    page.wait_for_selector("body[data-ready='true']")
+
+    choose_aim(page, "places")
+    set_budget(page, 8)
+    plan(page)
+    listed = [re.sub(r" \(\d+ of \d+\)$", "", n) for n in
+              page.locator("#itinerary .step-name").all_inner_texts()]
+    assert stop["name"] not in listed, f"routed to {stop['name']} with nothing left there"
+
+
+def test_the_aim_does_not_apply_to_finishing_the_trail(page):
+    """Visiting every remaining stop leaves no trade-off to express."""
+    expect(page.locator("#aim-field")).to_be_visible()
+    page.check("input[name='limit'][value='complete']")
+    expect(page.locator("#aim-field")).to_be_hidden()
+    page.check("input[name='limit'][value='distance']")
+    expect(page.locator("#aim-field")).to_be_visible()
+
+
+def test_changing_the_aim_marks_the_route_out_of_date(page):
+    set_budget(page, 6)
+    plan(page)
+    expect(page.locator("#stale-notice")).to_be_hidden()
+    choose_aim(page, "places")
+    expect(page.locator("#stale-notice")).to_be_visible()
+
+
+def test_an_aim_permalink_round_trips(page, server):
+    page.goto(f"{server}/index.html#lat=55.86420&lon=-4.25180&km=8.0&aim=places&shape=loop")
+    page.wait_for_selector("body[data-ready='true']")
+    expect(page.locator("#summary")).to_be_visible(timeout=15000)
+    assert page.is_checked("input[name='aim'][value='places']")
+    expect(page.locator("#aim-hint")).to_contain_text("street corner")
+
+
 def test_search_moves_the_starting_point(page):
     page.fill("#start-search", "Glasgow")
     page.click("#search-button")
