@@ -1047,6 +1047,15 @@ def test_a_group_visiting_a_venue_is_told_to_phone_ahead(page):
     assert "phoning ahead" not in notice
 
 
+def test_the_time_estimate_says_it_includes_the_stops(page):
+    """"estimated" did not say estimating what, and the answer decides whether a
+    class is back for the bell."""
+    set_budget(page, 6)
+    plan(page)
+    label = page.locator("#stat-time").locator("xpath=following-sibling::span").inner_text()
+    assert "stops" in label.lower(), label
+
+
 def test_search_moves_the_starting_point(page):
     page.fill("#start-search", "Glasgow")
     page.click("#search-button")
