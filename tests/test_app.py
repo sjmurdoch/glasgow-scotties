@@ -1255,6 +1255,104 @@ def test_an_aim_permalink_round_trips(page, server):
     expect(page.locator("#aim-hint")).to_contain_text("street corner")
 
 
+# ---------------------------------------------------------------- escaping
+#
+# Two of the three strings the page builds by interpolation carry text from
+# outside it: the start label, which is whatever the `from` permalink parameter
+# or the geocoder said, and the stop names, which come from a scrape. Leaflet
+# assigns a string popup straight to innerHTML, and the itinerary steps are
+# innerHTML too, so both have to go through escapeHtml.
+
+XSS_PROBE = '<img src=x onerror="window.__xss = (window.__xss || 0) + 1">'
+
+
+def xss_fired(page) -> int:
+    return page.evaluate("() => window.__xss || 0")
+
+
+def test_a_crafted_permalink_cannot_inject_markup_into_the_start_popup(page, server):
+    """The app teaches people to share permalinks, so `from` is attacker-reachable
+    with one link. It was the only popup string that skipped escapeHtml."""
+    from urllib.parse import quote
+
+    page.goto(
+        f"{server}/index.html#lat=55.86090&lon=-4.25040&km=5.0&shape=loop"
+        f"&from={quote(XSS_PROBE)}"
+    )
+    page.wait_for_selector("body[data-ready='true']")
+    expect(page.locator("#summary")).to_be_visible(timeout=15000)
+
+    page.click("#map .pin.start")
+    expect(page.locator(".leaflet-popup-content")).to_be_visible()
+
+    assert page.locator(".leaflet-popup-content img").count() == 0, "payload parsed as markup"
+    assert xss_fired(page) == 0, "injected handler ran"
+    # Shown, but as the text it is.
+    expect(page.locator(".leaflet-popup-content")).to_contain_text("<img")
+
+
+def test_a_stop_name_carrying_markup_is_shown_as_text(page, trail_data):
+    """Stop names come from a scraped third-party site, so the renderer treats
+    them as untrusted. The map popup already escaped them; the itinerary did not."""
+    poisoned = json.loads(json.dumps(trail_data))
+    for stop in poisoned["stops"]:
+        stop["name"] = f"{XSS_PROBE}{stop['name']}"
+
+    page.route(
+        "**/data/trail.json",
+        lambda route: route.fulfill(
+            status=200, content_type="application/json", body=json.dumps(poisoned)
+        ),
+    )
+    page.reload()
+    page.wait_for_selector("body[data-ready='true']")
+
+    set_budget(page, 6)
+    plan(page)
+
+    assert page.locator("#itinerary img").count() == 0, "payload parsed as markup in the itinerary"
+    assert xss_fired(page) == 0, "injected handler ran"
+    expect(page.locator("#itinerary .step-name").first).to_contain_text("<img")
+
+    # The same name reaches the map popup and the "no route" suggestion.
+    # Dispatched rather than clicked: fifty pins overlap at this zoom, so a real
+    # click lands on whichever one is on top.
+    page.locator("#map .leaflet-marker-icon:has(.pin.on-route)").first.dispatch_event("click")
+    expect(page.locator(".leaflet-popup-content")).to_be_visible()
+    assert page.locator(".leaflet-popup-content img").count() == 0
+
+    set_budget(page, 0.1)
+    page.click("#plan-button")
+    expect(page.locator("#itinerary")).to_contain_text("No Scotties are reachable", timeout=15000)
+    assert page.locator("#itinerary img").count() == 0
+    assert xss_fired(page) == 0
+
+
+def test_a_one_way_finish_line_escapes_the_stop_name(page, trail_data):
+    """A separate innerHTML path: "You finish at X"."""
+    poisoned = json.loads(json.dumps(trail_data))
+    for stop in poisoned["stops"]:
+        stop["name"] = f"{XSS_PROBE}{stop['name']}"
+
+    page.route(
+        "**/data/trail.json",
+        lambda route: route.fulfill(
+            status=200, content_type="application/json", body=json.dumps(poisoned)
+        ),
+    )
+    page.reload()
+    page.wait_for_selector("body[data-ready='true']")
+
+    page.check("input[name='shape'][value='oneway']")
+    set_budget(page, 6)
+    plan(page)
+
+    last = page.locator("#itinerary li").last
+    expect(last).to_contain_text("You finish at")
+    assert last.locator("img").count() == 0, "payload parsed as markup in the finish line"
+    assert xss_fired(page) == 0
+
+
 def test_search_moves_the_starting_point(page):
     page.fill("#start-search", "Glasgow")
     page.click("#search-button")

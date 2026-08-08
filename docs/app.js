@@ -448,7 +448,9 @@ function setStart(lat, lon, label) {
     }).addTo(map);
     startMarker.getElement()?.setAttribute('aria-label', 'Your starting point');
   }
-  startMarker.bindPopup(`<h3>Start</h3>${state.start.label}`);
+  // The label is whatever the `from` permalink parameter said, or whatever the
+  // geocoder returned, and Leaflet assigns a string popup straight to innerHTML.
+  startMarker.bindPopup(`<h3>Start</h3>${escapeHtml(state.start.label)}`);
   markStale();
 }
 
@@ -757,7 +759,7 @@ function renderItinerary(estimated) {
     const byTime = limitMode() === 'time';
     const nearest = nearestStopDistance();
     const suggestion = nearest
-      ? ` The shortest trip from here would take about ${describeCost(nearest.distance)}, to ${nearest.name}.`
+      ? ` The shortest trip from here would take about ${describeCost(nearest.distance)}, to ${escapeHtml(nearest.name)}.`
       : '';
     const limit = byTime
       ? formatDurationWords(readTimeMinutes())
@@ -833,7 +835,7 @@ function renderItinerary(estimated) {
     item.innerHTML = `
       <span class="step-number">${order + 1}</span>
       <div class="step-body">
-        <div class="step-name">${displayName}</div>
+        <div class="step-name">${escapeHtml(displayName)}</div>
         <div class="step-meta"><span class="step-progress">${remaining.length} Scottie${
           remaining.length === 1 ? '' : 's'
         }</span>${
@@ -872,7 +874,7 @@ function renderItinerary(estimated) {
     item.innerHTML = `
       <span class="step-number">⚑</span>
       <div class="step-body">
-        <div class="step-name">You finish at ${state.trail.stops[last].name}</div>
+        <div class="step-name">You finish at ${escapeHtml(state.trail.stops[last].name)}</div>
         <div class="step-meta">${
           home !== null ? `${formatDistance(home)} back to your start point` : 'Walk ends here'
         }</div>

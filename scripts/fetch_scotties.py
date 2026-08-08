@@ -36,8 +36,16 @@ LISTING_ANCHOR = re.compile(
 
 
 def strip_html(fragment: str) -> str:
-    """Plain text from a small HTML fragment."""
-    return html.unescape(re.sub(r"<[^>]+>", "", fragment)).strip()
+    """Plain text from a small HTML fragment.
+
+    Unescape first, then strip. The other order lets an entity-encoded tag
+    through the filter and then builds it: `&lt;img src=x onerror=...&gt;` has
+    no angle brackets for the regex to match, and `html.unescape` afterwards
+    turns it into exactly the tag the regex was there to remove. These are WP Go
+    Maps marker descriptions -- HTML popup bodies from a site we do not control
+    -- so the sanitiser must not be able to manufacture markup.
+    """
+    return re.sub(r"<[^>]+>", "", html.unescape(fragment)).strip()
 
 
 def slug_of(url: str) -> str | None:
