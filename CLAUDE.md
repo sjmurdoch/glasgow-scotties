@@ -50,6 +50,14 @@ Pipeline settings live in `config.toml`, and every one of them can equally be gi
 
 **`[hidden]` is forced with `!important`.** Class selectors like `.summary { display: grid }` outrank the user agent's `[hidden] { display: none }`, which once left a first-time visitor looking at a route of zeroes. Keep the attribute authoritative.
 
+**The goal is 91, not one good walk.** Finishing the trail is a campaign of a dozen outings — the full tour is about 100 km — so the trail progress bar under the masthead is the tool's primary readout, not decoration. It states the total before any action is taken, and its second hatched segment shows the planned walk as a bite out of the 91 so a route reads as progress rather than an isolated score. Everything that changes `state.collected` goes through `setCollected`, which is what keeps the checklist, the itinerary, the map pins and the bar in agreement. See `COGNITIVE-WALKTHROUGHS.md` for the reasoning.
+
+**A find is recorded from wherever the user is looking.** The alphabetical list of 91 is the last resort, not the mechanism: standing at Buchanan Galleries with seven in front of you, finding seven names among ninety-one is not a thing anyone does outdoors. The itinerary and the map popups both carry checkboxes, and multi-Scottie stops carry a "Collect all N here" button. Two consequences to preserve: `refreshItinerarySteps` updates the steps in place rather than re-rendering, because the steps list only what is still wanted and a re-render would make each entry vanish the instant it was found; and `drawStops` updates markers rather than rebuilding the layer, because rebuilding closes the popup the user is halfway down. The stale fade covers the summary only — ticking mid-walk does invalidate the totals, but not the directions being navigated by.
+
+**Finishing the trail is a mode, not a big number in the distance box.** "Everything I still need" runs `planCompleteRoute`, a shortest-tour search over every remaining stop, because the completionist's question is "what does finishing take?" and an orienteering search under a budget cannot answer it — the box caps at 60 km and the answer is around 100. There is no budget in this mode, so `planBudget` returns `Infinity`, nothing can overrun, and the status must not talk about what "the plan allowed".
+
+**Clearing collected Scotties arms first.** One tap used to wipe a campaign, next to a search box and a scrolling list, with no undo. The button becomes "Clear N — tap again" and stands down after a few seconds or on any other action. Not a `confirm()`: it would block the page and is no easier to hit correctly one-handed outdoors.
+
 ## Testing
 
 Tests serve `docs/` locally and stub OSRM, Nominatim, and the tile server, so they run offline and deterministically. The OSRM stub answers from the same matrix the site ships, which keeps it honest without pretending to be a router. Tiles are fulfilled with a blank PNG rather than aborted, so console-error assertions stay meaningful.
@@ -57,6 +65,22 @@ Tests serve `docs/` locally and stub OSRM, Nominatim, and the tile server, so th
 `tests/test_optimality.py` checks the heuristic against the true optimum: for budgets small enough to brute force, a Held-Karp bitmask search finds the exact answer and the planner must match it on both Scotties collected and distance walked. If you change the search, this is the test that tells you whether it still works.
 
 Prefer testing behaviour a user would notice over implementation detail. Several past bugs — a stale route presented as current, an unreachable budget leaving "Working out the best route…" on screen forever — were invisible to assertions that only checked elements existed.
+
+## Cognitive walkthough
+
+To perform a cognitive walkthrough from the perspective of a given persona, use the following instruction.
+
+> Take on the persona of [INSERT PERSONA DEFINITION HERE].
+>
+> Perform a cognitive walkthough. Update the app so that at each stage:
+> - The user will try to achieve the right result
+> - The user will notice that the correct action is available
+> - The user will associate the correct action with the result they're trying to achieve
+> - After the action is performed, the user will see that progress is made toward the goal
+>
+> This persona is only one of several that will use the app, so take care not to compromise existing qualities of the app without good reason.
+>
+> Add a summary of each cognitive walkthrough performed to COGNITIVE-WALKTHROUGHS.md, including the persona, issues identified, and changes made.
 
 ## Deploying
 
