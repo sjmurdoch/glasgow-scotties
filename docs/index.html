@@ -46,6 +46,17 @@
       <p class="hint" id="start-label">Start point: George Square, Glasgow</p>
     </div>
 
+    <!-- Pace and time-at-each-stop decide what any limit is worth, and a group
+         changes both. Asking who is walking gets an answer a user has; asking
+         for km/h does not, which is why it could not stay behind a disclosure. -->
+    <fieldset class="field" id="party-field">
+      <legend>Who is walking?</legend>
+      <label class="check"><input type="radio" name="party" value="adults" checked> On my own, or with adults</label>
+      <label class="check"><input type="radio" name="party" value="children"> With young children</label>
+      <label class="check"><input type="radio" name="party" value="group"> A school or youth group</label>
+      <p class="hint" id="party-hint"></p>
+    </fieldset>
+
     <fieldset class="field">
       <legend>How much walking?</legend>
       <label class="check"><input type="radio" name="limit" value="distance" checked> Up to a distance</label>

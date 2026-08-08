@@ -235,6 +235,76 @@ function limitMode() {
   return document.querySelector('input[name="limit"]:checked').value;
 }
 
+/**
+ * Who the walk is for, as a pace and a time at each stop.
+ *
+ * A user knows they are taking a class of twenty-eight nine-year-olds out. They
+ * do not know that this is 2.5 km/h, and they will not go looking for a control
+ * called "walking pace" to say so. Left on the adult defaults, a three-hour
+ * window planned a ten-stop, 10.9 km march; answering this question turns the
+ * same window into three stops and 6 km, which is a walk a class can do.
+ *
+ * Rough figures, not measurements: they are starting points, and both numbers
+ * stay editable underneath.
+ */
+const PARTY_PRESETS = {
+  adults: {
+    pace: 4.5,
+    dwell: 3,
+    hint: 'About 4.5 km/h, with 3 minutes at each sculpture.',
+  },
+  children: {
+    pace: 3.5,
+    dwell: 5,
+    hint: 'A gentler 3.5 km/h, with 5 minutes at each sculpture.',
+  },
+  group: {
+    pace: 2.5,
+    dwell: 10,
+    hint:
+      '2.5 km/h and 10 minutes at each sculpture, allowing for crossings, ' +
+      'head counts and everyone getting a proper look. Fewer stops, closer together.',
+  },
+};
+
+function partyChoice() {
+  return document.querySelector('input[name="party"]:checked')?.value || null;
+}
+
+/** Apply a preset to the pace and dwell controls the estimate is built from. */
+function applyParty(value) {
+  const preset = PARTY_PRESETS[value];
+  if (!preset) return;
+  $('pace').value = String(preset.pace);
+  $('dwell').value = String(preset.dwell);
+  updatePartyHint();
+  updateTimeOutputs();
+}
+
+/**
+ * Keep the presets honest about the numbers actually in force. Editing the pace
+ * by hand, or arriving on a permalink carrying someone else's, must not leave a
+ * preset selected that no longer describes the walk.
+ */
+function syncPartyToValues() {
+  const pace = readPace();
+  const dwell = readDwell();
+  const match = Object.entries(PARTY_PRESETS).find(
+    ([, preset]) => preset.pace === pace && preset.dwell === dwell,
+  );
+  for (const radio of document.querySelectorAll('input[name="party"]')) {
+    radio.checked = Boolean(match) && radio.value === match[0];
+  }
+  updatePartyHint();
+}
+
+function updatePartyHint() {
+  const preset = PARTY_PRESETS[partyChoice()];
+  $('party-hint').textContent = preset
+    ? preset.hint
+    : `Your own settings: ${readPace()} km/h, ${readDwell()} min at each sculpture.`;
+}
+
 function readPace() {
   return Math.min(8, Math.max(1, Number($('pace').value) || 4.5));
 }
@@ -766,7 +836,10 @@ function renderItinerary(estimated) {
         ? 'This stop is at a venue with opening hours'
         : `${timed.length} of these ${stops.length} stops ${several ? 'are' : 'is'} at ` +
           `${several ? 'venues' : 'a venue'} with opening hours`) +
-      `, holding ${countScotties(scottiesInside)}. Check before you set off.`;
+      `, holding ${countScotties(scottiesInside)}. Check before you set off.` +
+      // A library that welcomes a visitor may still want warning that
+      // twenty-eight of them are coming at eleven o'clock.
+      (partyChoice() === 'group' ? ' With a group, it is worth phoning ahead.' : '');
     notice.hidden = false;
   } else {
     notice.hidden = true;
@@ -901,6 +974,9 @@ function applyPermalink() {
   if (params.get('shape') === 'oneway') {
     document.querySelector('input[name="shape"][value="oneway"]').checked = true;
   }
+  // The pace and dwell travel in the link already, so the preset follows from
+  // them rather than needing a parameter of its own.
+  syncPartyToValues();
   applyLimitMode();
   return params.has('lat');
 }
@@ -1051,8 +1127,16 @@ function wireEvents() {
       markStale();
     });
   }
+  for (const radio of document.querySelectorAll('input[name="party"]')) {
+    radio.addEventListener('change', () => {
+      applyParty(radio.value);
+      markStale();
+    });
+  }
   for (const id of ['pace', 'dwell']) {
     $(id).addEventListener('input', () => {
+      // Typing a pace is a preset the list does not offer, so stop claiming one.
+      syncPartyToValues();
       updateTimeOutputs();
       markStale();
     });

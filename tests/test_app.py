@@ -943,6 +943,110 @@ def test_a_finish_the_trail_permalink_round_trips(page, server):
     assert page.is_checked("input[name='limit'][value='complete']")
 
 
+# --------------------------------------------------------- the group outing
+#
+# Tests for the teacher taking a class out: a fixed window, a pace nothing like
+# an adult's, and a plan three other adults have to carry. See
+# COGNITIVE-WALKTHROUGHS.md.
+
+
+def choose_party(page, value: str) -> None:
+    page.check(f"input[name='party'][value='{value}']")
+
+
+def test_who_is_walking_is_asked_before_a_pace_in_kilometres_per_hour(page):
+    """A teacher knows they have a class of nine-year-olds. They do not know
+    that this is 2.5 km/h, and will not open a disclosure called "walking pace"
+    to say so -- which in distance mode stays shut."""
+    expect(page.locator("#party-field")).to_be_visible()
+    for value in ("adults", "children", "group"):
+        expect(page.locator(f"input[name='party'][value='{value}']")).to_be_visible()
+    assert not page.evaluate("() => document.getElementById('pace-details').open")
+
+
+def test_naming_the_party_sets_the_pace_and_the_time_at_each_stop(page):
+    assert page.input_value("#pace") == "4.5"
+    assert page.input_value("#dwell") == "3"
+
+    choose_party(page, "group")
+    assert float(page.input_value("#pace")) == 2.5
+    assert float(page.input_value("#dwell")) == 10
+    expect(page.locator("#party-hint")).to_contain_text("2.5 km/h")
+
+    choose_party(page, "children")
+    assert float(page.input_value("#pace")) == 3.5
+    assert float(page.input_value("#dwell")) == 5
+
+
+def test_a_school_group_is_planned_a_walk_a_class_could_actually_do(page):
+    """The decisive failure. On the adult defaults a three-hour school window
+    was planned as a ten-stop, 10.9 km march, and the tool said so with no hint
+    that the two numbers behind it were guesses about a lone adult."""
+    set_time(page, 3)
+    plan(page)
+    adult_stops = int(stat(page, "stops"))
+    adult_km = distance_km(page)
+
+    choose_party(page, "group")
+    plan(page)
+    assert int(stat(page, "stops")) < adult_stops, "a class is walked no further than an adult"
+    assert distance_km(page) < adult_km
+    # Still filling the window it was given, rather than quietly shrinking.
+    assert minutes_shown(page) <= 180
+
+
+def test_the_budget_hint_follows_the_party_before_anything_is_planned(page):
+    """The hint is where the tool first commits to a number, and on the adult
+    default it offered a class "about 13.5 km of walking"."""
+    set_time(page, 3)
+    adult = page.inner_text("#time-budget-hint")
+    assert "13.5 km" in adult, adult
+
+    choose_party(page, "group")
+    hint = page.inner_text("#time-budget-hint")
+    assert "7.5 km" in hint, hint
+    assert "10 min at each stop" in hint, hint
+
+
+def test_typing_a_pace_by_hand_stops_the_app_claiming_a_preset(page):
+    """The presets are a way in, not a cage: someone who knows their group walks
+    at 3.1 km/h can still say so, and must not be told they chose a preset."""
+    choose_party(page, "group")
+    page.click("#pace-details summary")
+    page.fill("#pace", "3.1")
+    page.dispatch_event("#pace", "input")
+
+    checked = page.evaluate(
+        "() => document.querySelector('input[name=party]:checked')?.value ?? null"
+    )
+    assert checked is None, f"still claiming the {checked!r} preset at 3.1 km/h"
+    expect(page.locator("#party-hint")).to_contain_text("3.1 km/h")
+
+
+def test_a_shared_link_reproduces_the_party_the_walk_was_planned_for(page, server):
+    """The teacher plans it; three other adults open the link. If the preset did
+    not follow the pace it travels with, they would read an adult's timings."""
+    page.goto(f"{server}/index.html#lat=55.86420&lon=-4.25180&mins=180&pace=2.5&dwell=10&shape=loop")
+    page.wait_for_selector("body[data-ready='true']")
+    expect(page.locator("#summary")).to_be_visible(timeout=15000)
+    assert page.is_checked("input[name='party'][value='group']")
+
+
+def test_a_group_visiting_a_venue_is_told_to_phone_ahead(page):
+    """A library that welcomes one visitor still wants warning that
+    twenty-eight are coming at eleven."""
+    choose_party(page, "group")
+    set_budget(page, 6)
+    plan(page)
+    expect(page.locator("#access-notice")).to_contain_text("phoning ahead")
+
+    choose_party(page, "adults")
+    plan(page)
+    notice = page.inner_text("#access-notice")
+    assert "opening hours" in notice
+    assert "phoning ahead" not in notice
+
+
 def test_search_moves_the_starting_point(page):
     page.fill("#start-search", "Glasgow")
     page.click("#search-button")
