@@ -119,3 +119,99 @@ The completionist is one user among several, and the casual visitor planning a s
 - **The one-walk answer is unchanged.** `planRoute` was not modified; finishing the trail is a separate function, so the orienteering search and the optimality test that guards it are exactly as they were.
 - **The itinerary still lists only what is still wanted**, so a visitor who has collected nothing sees precisely what they saw before.
 - The checklist keeps its alphabetical order; the search box is an addition, not a reordering.
+
+## The teacher
+
+**Persona:** a P6 teacher organising a class activity around the trail — twenty-eight nine- and ten-year-olds, four adults, out of school at 10:00 and back for the bell at 13:00. The plan is made days ahead at a desk; the walk itself is led by adults working from whatever the teacher hands them. Success is not how many Scotties were collected. Success is that everyone came back on time. Walked 2026-08-08.
+
+The persona matters because it inverts two of the tool's assumptions. **The user planning the walk is not the user walking it**, so the plan has to survive being handed on. And **almost nothing about how this party moves matches the defaults**: a supervised class in a city crosses roads, regroups, does head counts, and stands at each sculpture long enough for twenty-eight children to see it.
+
+### Stage 1 — Arrive at the site
+
+*"Is this thing any use for a school trip?"*
+
+| | Before | Verdict |
+| --- | --- | --- |
+| Goal | The masthead offers "collect all 91 … one walk at a time", and the first thing under it is a personal `0 of 91 collected`. Both are right for the collector and slightly wrong here: this teacher wants one bounded outing and is not collecting anything. | ⚠️ |
+| Availability | "Plan your walk" is the first heading. | ok |
+| Association | Nothing on the screen suggested the tool knew a group from a lone adult. | ⚠️ |
+| Feedback | — | ok |
+
+**Changed:** nothing in the masthead or the progress bar — the trail readout is the tool's primary one and stays. The doubt is answered instead by the Stage 3 change: **"A school or youth group" is now one of the visible choices on the first screen**, which says the tool has heard of this trip without re-pitching the whole page at one persona.
+
+### Stage 2 — Set the start point
+
+The school. Typed into "Start from", found, set. No issues — the search, "Use my location" and "Pick on map" all work, and "Return to my start" is the default, which is what a school trip is.
+
+### Stage 3 — Say how much walking is possible
+
+The decisive stage, and the one where the tool was confidently wrong.
+
+| | Before | Verdict |
+| --- | --- | --- |
+| Goal | "We have three hours." Expressible: "Time available" takes 3h 0m. | ok |
+| Availability | The pace and the time at each stop are what turn three hours into a distance, and both sat inside a collapsed disclosure headed "Walking pace and time at each stop" — shut in distance mode. | ❌ |
+| Association | Even opened, the controls ask for `km/h` and `min per stop`. A teacher knows they have a class of nine-year-olds; they do not know that this is 2.5 km/h, and they have no reason to doubt a figure the tool has already filled in. | ❌ |
+| Feedback | The hint told a class it had "about 13.5 km of walking" available, and planning it produced **ten stops and 10.9 km** — a route no class walks in a morning, presented with no sign that the two numbers behind it were assumptions about a lone adult. | ❌ |
+
+**Changed:** a **"Who is walking?"** field on the first screen, above "How much walking?", offering *on my own or with adults* / *with young children* / *a school or youth group*. Choosing one sets the pace and the time at each stop together, and states what it set, so the estimate can be trusted or corrected. The same three-hour window then plans **three stops and 6.0 km** instead of ten and 10.9.
+
+The numbers are rough starting points, not measurements, and the tool says so by showing them; both fields stay editable underneath, and typing a pace by hand drops the preset rather than leaving a claim on screen that no longer describes the walk. The presets are not carried as a new URL parameter — the pace and dwell already travel in the permalink, so the preset is re-derived from them, which also means a link cannot arrive claiming a party its numbers contradict.
+
+Defaults are unchanged: "on my own, or with adults" is 4.5 km/h and 3 minutes, exactly what the fields held before.
+
+### Stage 4 — Read the plan
+
+*"Are we back by one?"*
+
+| | Before | Verdict |
+| --- | --- | --- |
+| Goal | ok | ok |
+| Availability | ok | ok |
+| Association | ok | ok |
+| Feedback | The stat read `2h 54m` over the label **"estimated"**, which does not say estimating what. Whether that figure already includes standing at each sculpture is the difference between making the bell and missing it. | ⚠️ |
+
+**Changed:** the label now reads **"with stops"**, which both names what is in the figure and contrasts with the "walking" figure beside it.
+
+### Stage 5 — Hand the plan to the other three adults
+
+The stage the tool had not been built for at all, and the worst single failure found.
+
+| | Before | Verdict |
+| --- | --- | --- |
+| Goal | Get the plan onto paper, or onto three other phones. | — |
+| Availability | "Copy link to this route" covers the phones. For paper there was nothing but Ctrl+P. | ⚠️ |
+| Association | No affordance on a panel that had just answered the question. | ❌ |
+| Feedback | **The printed plan was wrong.** The itinerary sits under `max-height: 46vh; overflow-y: auto`, and a printer honours that: a three-stop class walk came out on paper with five of the seven sculptures at Buchanan Galleries missing, the fifth cut off mid-name. The other two of the three pages were a blank map and a truncated alphabetical list of all 91. | ❌ |
+
+**Changed:**
+
+- A **"Print this plan"** button beside the existing share actions.
+- A print stylesheet. The itinerary's height cap and overflow are lifted, which is the actual defect; a stop and its sculptures are kept on one page; and the controls, the map, the legend and the 91-item checklist come off the paper. Three pages of mostly nothing became one sheet listing every sculpture on the route.
+- The sheet has to stand on its own once the controls are off it, so `#route-origin` — print-only — carries **where the walk starts, whether it comes back, and the pace the times were worked out at**.
+- Tick boxes print empty and names print unstruck, because ticking happens in pen on the walk; a sheet printed for the next group must not arrive pre-marked with the last one's finds.
+- The print block re-declares the light palette. It is last in the file for that reason: the dark palette is set on `:root`, and a teacher printing from a dark-mode laptop would otherwise get pale grey ink on white paper.
+
+The stale notice is deliberately *kept* on paper. If the settings have changed since the route was planned, a printout of it is wrong, and that is worth saying on the sheet a class is about to be walked round on.
+
+### Stage 6 — The walk itself
+
+Mostly served already by the completionist's changes: the itinerary and the map popups both carry tick boxes, and multi-Scottie stops carry "Collect all N here", which is what a stop like Buchanan Galleries needs.
+
+One addition. Two of the three stops on the class route are libraries, and the notice said to "check opening hours" — right for one visitor, incomplete for twenty-eight. With the group party selected it now adds **"With a group, it is worth phoning ahead."** It still claims no knowledge of any venue's hours, and still says nothing about any stop being off limits.
+
+### What was already right
+
+- The time limit genuinely binds: charging the time at each stop per stop rather than correcting afterwards is exactly what makes a slow party come back with fewer stops instead of overrunning.
+- "Return to my start" is the default, which is what a school trip is.
+- The optimiser needs no persuading to favour dense clusters. A short budget with a long dwell naturally picks the places holding four, five and seven sculptures, which is the good class trip: less walking, more looking.
+- Per-leg distances in the itinerary let a teacher spot the one long leg that would break the trip.
+- Every stop is public, and nothing implies otherwise.
+
+### What was deliberately left alone
+
+- **Splitting the class across several routes** — four groups of seven, each with an adult, on different loops so twenty-eight children are not crowded round one sculpture. `route.js` already takes a `skip` list, so the search would support it. It was still declined: it needs an adult per group, it is not how a class of this age is usually taken round a city centre, and N parallel itineraries would complicate the results panel, the map, the permalink and the Google Maps link for every other user of the tool. The dense-cluster walk answers the common case.
+- **The map on paper.** A map is the thing you would most want on a printed plan, but it printed as a blank box with pins — the tiles are raster images a printer will not reliably fetch, and the route is an SVG overlay on top of them. Rather than ship a page of grey, the sheet carries the numbered itinerary with per-leg distances, and the Google Maps link covers navigation.
+- **Road crossings, toilets and step-free routes**, all of which a risk assessment wants and none of which are in the data. Inventing them would be worse than omitting them.
+- **A clock-time field** ("we set off at 10:00, back by 13:00"). The window is already expressible as a duration, and the tool says when a route exceeds it.
+- **The masthead, the progress bar and the checklist**, which belong to the collector and are untouched.
