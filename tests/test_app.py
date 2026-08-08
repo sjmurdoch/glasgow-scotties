@@ -1056,6 +1056,99 @@ def test_the_time_estimate_says_it_includes_the_stops(page):
     assert "stops" in label.lower(), label
 
 
+# ------------------------------------------------------------- on paper
+#
+# The walk is led by several adults from one plan, so it has to survive a
+# printer. Untouched, it did not.
+
+
+def printed(page):
+    """The page as a printer sees it."""
+    page.emulate_media(media="print")
+    return page
+
+
+def test_the_printed_plan_lists_every_sculpture_on_the_route(page):
+    """The itinerary sits under `max-height: 46vh; overflow-y: auto`, and a
+    printer honours it: a three-stop class walk came out on paper with five of
+    the seven sculptures at Buchanan Galleries cut off mid-name."""
+    choose_party(page, "group")
+    set_time(page, 3)
+    plan(page)
+    wanted = page.locator("#itinerary .step-scotties label").all_inner_texts()
+    assert len(wanted) >= 8, f"expected a multi-sculpture route, got {wanted}"
+
+    printed(page)
+    box = page.evaluate(
+        """() => { const e = document.getElementById('itinerary');
+                   return [e.scrollHeight, e.clientHeight]; }"""
+    )
+    assert box[0] <= box[1] + 1, f"the printed itinerary is clipped: {box}"
+
+    for label in page.locator("#itinerary .step-scotties label").all():
+        expect(label).to_be_visible()
+
+
+def test_the_printed_plan_carries_what_the_controls_said(page):
+    """On paper the controls are gone, so the sheet has to say where the walk
+    starts, whether it comes back, and the pace the times assume."""
+    choose_party(page, "group")
+    set_budget(page, 6)
+    plan(page)
+    expect(page.locator("#route-origin")).to_be_hidden()
+
+    printed(page)
+    origin = page.locator("#route-origin")
+    expect(origin).to_be_visible()
+    expect(origin).to_contain_text("George Square")
+    expect(origin).to_contain_text("2.5 km/h")
+    expect(origin).to_contain_text("Returns to the same place")
+
+
+def test_the_printed_plan_drops_the_map_and_the_other_ninety_one(page):
+    """Two of the three printed pages were a blank map and a truncated
+    alphabetical list of all 91, neither of any use on the walk."""
+    set_budget(page, 6)
+    plan(page)
+    printed(page)
+
+    for selector in ("#map", "#checklist", "#distance-field", "#result-actions", ".legend"):
+        expect(page.locator(selector)).to_be_hidden()
+    expect(page.locator("#itinerary")).to_be_visible()
+    expect(page.locator("#summary")).to_be_visible()
+
+
+def test_a_printed_tick_sheet_starts_empty_even_after_a_walk(page):
+    """Printing a fresh sheet for the next group must not carry over the ticks
+    from the last one as struck-through names."""
+    set_budget(page, 6)
+    plan(page)
+    page.locator("#itinerary .step-scotties input").first.check()
+    printed(page)
+    decoration = page.evaluate(
+        """() => getComputedStyle(
+             document.querySelector('#itinerary .step-scotties li.found label')
+           ).textDecorationLine"""
+    )
+    assert decoration == "none", decoration
+
+
+def test_the_printed_plan_is_readable_from_a_dark_mode_browser(browser, server):
+    """The dark palette is set on :root, and a printer would otherwise put pale
+    grey ink on white paper."""
+    context = browser.new_context(viewport={"width": 1400, "height": 1000}, color_scheme="dark")
+    page = context.new_page()
+    page.goto(f"{server}/index.html")
+    page.wait_for_selector("body[data-ready='true']")
+    try:
+        page.emulate_media(media="print")
+        for selector in ("#results-heading", "#route-origin", ".stat-label"):
+            ratio = page.evaluate(CONTRAST_JS, selector)
+            assert ratio >= 4.5, f"{selector} prints at contrast {ratio:.2f}"
+    finally:
+        context.close()
+
+
 def test_search_moves_the_starting_point(page):
     page.fill("#start-search", "Glasgow")
     page.click("#search-button")

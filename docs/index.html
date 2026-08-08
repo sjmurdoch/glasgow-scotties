@@ -113,6 +113,10 @@
 
   <section class="panel results" aria-labelledby="results-heading">
     <h2 id="results-heading">Your route</h2>
+    <!-- On paper the controls are gone, so the sheet has to carry the things
+         they said: where the walk starts, whether it comes back, and the pace
+         the times were worked out at. -->
+    <p class="print-only" id="route-origin"></p>
     <p class="stale-notice" id="stale-notice" role="status" hidden>Your settings have changed — plan again to update this route.</p>
     <p class="empty" id="no-route-yet">Choose a starting point and a distance, then select <strong>Plan my route</strong>.</p>
     <div class="summary" id="summary" hidden>
@@ -129,6 +133,7 @@
     <ol class="itinerary" id="itinerary"></ol>
     <div class="actions" id="result-actions" hidden>
       <button type="button" id="copy-link">Copy link to this route</button>
+      <button type="button" id="print-plan">Print this plan</button>
       <a id="gmaps-link" href="#" target="_blank" rel="noopener">Open in Google Maps</a>
     </div>
   </section>

@@ -846,6 +846,7 @@ function renderItinerary(estimated) {
   }
 
   $('result-actions').hidden = false;
+  updateRouteOrigin();
   updateLinks();
   refreshItinerarySteps();
   updateProgress();
@@ -906,6 +907,31 @@ function refreshItinerarySteps() {
       button.textContent = found === total ? 'All collected ✓' : `Collect all ${total} here`;
     }
   }
+}
+
+/**
+ * The heading of the printed sheet.
+ *
+ * A walk led by several adults gets planned once and carried by all of them, so
+ * the paper has to stand on its own. Everything the controls said is off the
+ * page by then: which start point the route was measured from, whether it comes
+ * back there, and the pace the times assume.
+ */
+function updateRouteOrigin() {
+  const preset = PARTY_PRESETS[partyChoice()];
+  const party = {
+    adults: 'adults',
+    children: 'young children',
+    group: 'a school or youth group',
+  }[partyChoice()];
+  const assumed = preset
+    ? ` Timed for ${party} — ${preset.pace} km/h, ${preset.dwell} min at each sculpture.`
+    : ` Timed at ${readPace()} km/h, with ${readDwell()} min at each sculpture.`;
+
+  $('route-origin').textContent =
+    `From ${state.start.label}. ` +
+    (isRoundTrip() ? 'Returns to the same place.' : 'Finishes at the last stop.') +
+    assumed;
 }
 
 function updateLinks() {
@@ -1252,6 +1278,10 @@ function wireEvents() {
     }
     if (applyPermalink()) plan();
   });
+
+  // Three other adults leading groups need the plan on paper, and Ctrl+P is not
+  // an affordance anyone looks for on a page that has just answered a question.
+  $('print-plan').addEventListener('click', () => window.print());
 
   $('copy-link').addEventListener('click', async () => {
     const url = permalink();
